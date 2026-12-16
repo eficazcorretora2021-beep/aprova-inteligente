@@ -47,6 +47,8 @@ export default async function PaginaConcurso({ params }: PageProps<"/concursos/[
         <Link href={`/concursos/${id}/conteudo`} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50">Conteúdo programático</Link>
         <Link href={`/concursos/${id}/provas`} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50">Provas anteriores</Link>
         <Link href={`/concursos/${id}/analise`} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50">Análise de incidência</Link>
+        <Link href={`/concursos/${id}/diagnostico`} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50">Diagnóstico</Link>
+        <Link href={`/concursos/${id}/plano`} className="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-800">Plano de estudos</Link>
       </nav>
 
       <div className="grid gap-3 sm:grid-cols-3">

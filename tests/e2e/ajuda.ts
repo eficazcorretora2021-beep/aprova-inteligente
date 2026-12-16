@@ -29,10 +29,10 @@ export async function entrar(page: Page, email: string, senha: string) {
 }
 
 /** Cria um concurso com disciplinas e assuntos já cadastrados (atalho para testes da Etapa 4). */
-export async function concursoComConteudo(userId: string) {
+export async function concursoComConteudo(userId: string, extra: Record<string, unknown> = {}) {
   const { data: c, error } = await admin
     .from("concursos")
-    .insert({ user_id: userId, nome: "Prefeitura de Cidade Exemplo", cargo: "Auxiliar Administrativo", orgao: "Prefeitura de Cidade Exemplo", banca_nome: "AOCP", horas_por_dia: 3, dias_semana: [1, 2, 3, 4, 5] })
+    .insert({ user_id: userId, nome: "Prefeitura de Cidade Exemplo", cargo: "Auxiliar Administrativo", orgao: "Prefeitura de Cidade Exemplo", banca_nome: "AOCP", horas_por_dia: 3, dias_semana: [0, 1, 2, 3, 4, 5, 6], ...extra })
     .select()
     .single();
   if (error) throw error;
@@ -50,4 +50,12 @@ export async function concursoComConteudo(userId: string) {
     if (e2) throw e2;
   }
   return c.id as string;
+}
+
+/** Data AAAA-MM-DD daqui a n dias (fuso de Brasília). */
+export function daquiA(n: number) {
+  const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  const d = new Date(`${hoje}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
 }

@@ -43,3 +43,12 @@ A disciplina vem da seção da prova (casamento pelo nome). O assunto vem de pal
 
 ## ADR-014 — Download de PDF a partir de link com proteção contra SSRF
 O servidor só baixa de `http(s)`, recusa endereços de rede interna (inclusive após redirecionamento, no máximo 3), limita a 20 MB e exige conteúdo PDF. Limitação conhecida: a checagem é feita pela resolução de DNS antes da conexão, então um ataque de "DNS rebinding" ainda é teoricamente possível; em produção (Vercel) não há serviços internos expostos, o que reduz o risco.
+
+## ADR-015 — Algoritmo de planejamento por simulação dia a dia (Etapa 5)
+O plano é calculado por código (`src/lib/planejamento/gerar.ts`), sem IA, percorrendo cada dia do início até a véspera da prova. A fase do dia depende dos dias que faltam: base (>90), aprofundamento (31–90), intensiva (8–30), reta final (3–7), revisão leve (2) e véspera (1). Em cada dia de estudo: primeiro revisões vencidas (no máximo 40% do tempo, sempre deixando espaço para uma bateria), depois baterias de 10 questões em quantos assuntos couberem (45 min cada), variando as disciplinas. Assuntos novos seguem prioridade (análise de incidência ou peso do edital) e domínio estimado; depois que o edital é percorrido, entram baterias de prática em rodízio, com reforço para assuntos fracos. Na reta final só entram assuntos novos de prioridade muito alta. Se o dia tem menos de 45 min, programa 1 bateria e avisa. Cobertura (priorizados, reduzidos, não estudados), riscos e sugestões são calculados e mostrados.
+
+## ADR-016 — Regras do plano repetidas no banco
+Um gatilho em `atividades` impede atividade no dia da prova ou depois, qualquer coisa além de revisão leve/descanso nos 2 dias anteriores e revisão agendada para depois da prova. A função `criar_plano` grava a nova versão e as atividades numa única transação: se qualquer atividade violar as regras, nada muda e o plano anterior continua ativo.
+
+## ADR-017 — Diagnóstico com autoavaliação e questões das provas do candidato
+Enquanto o banco de questões (Etapa 6) não existe, o diagnóstico usa questões das provas anteriores que o candidato cadastrou, com gabarito conhecido (anuladas e sem gabarito ficam de fora), até 5 por disciplina e em assuntos diferentes. A correção é feita no servidor; o gabarito não vai para o navegador. A autoavaliação por disciplina é sempre possível. O domínio estimado mistura respostas e autoavaliação conforme o volume de respostas; nenhum assunto é dado como dominado com menos de 10 respostas e uma sessão só.

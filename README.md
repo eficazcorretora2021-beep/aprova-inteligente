@@ -12,7 +12,8 @@ Aplicação Next.js (TypeScript) + Supabase (PostgreSQL, Auth, Storage). Cada ca
 | 2. Banco de dados e autenticação | Concluída (ver `docs/relatorio-etapa-2.md`) |
 | 3. Cadastro e edital | Concluída (ver `docs/relatorio-etapa-3.md`) |
 | 4. Pesquisa e análise de provas | Concluída (ver `docs/relatorio-etapa-4.md`) |
-| 5 a 12 | Pendentes |
+| 5. Diagnóstico e planejamento | Concluída (ver `docs/relatorio-etapa-5.md`) |
+| 6 a 12 | Pendentes |
 
 ## Rodar localmente
 
@@ -53,6 +54,9 @@ src/lib/concursos/       Cadastro do concurso e árvore do conteúdo programáti
 src/lib/provas/          Provas anteriores: questões, gabaritos, classificação, relevância
 src/lib/busca/           Pesquisa na web (Tavily ou Brave) e download seguro de PDFs públicos
 src/lib/analise/         Cálculo de incidência e prioridade por assunto (sem IA)
+src/lib/diagnostico/     Diagnóstico inicial: autoavaliação e questões com gabarito
+src/lib/desempenho/      Classificação de domínio e necessidade de reforço
+src/lib/planejamento/    Algoritmo do plano de estudos (regressivo, 10 questões por assunto)
 tests/                   unit, integracao, e2e
 docs/                    Decisões de arquitetura e relatórios por etapa
 ```
