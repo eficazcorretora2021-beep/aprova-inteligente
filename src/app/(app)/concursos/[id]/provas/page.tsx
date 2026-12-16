@@ -45,7 +45,7 @@ export default async function PaginaProvas({ params }: PageProps<"/concursos/[id
         <p className="mb-3 text-sm text-slate-600">
           Procura provas em sites de bancas, órgãos públicos e repositórios gratuitos. Os resultados aparecem como sugestões para você conferir; nada entra na análise sem sua confirmação.
         </p>
-        <PesquisarProvas concursoId={id} />
+        <PesquisarProvas concursoId={id} userId={usuario.id} padrao={{ orgao: c.orgao, cargo: c.cargo }} />
       </div>
 
       {candidatas.length > 0 && (

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { criarBrave } from "@/lib/busca/brave";
+import { criarTavily } from "@/lib/busca/tavily";
 import { classificarResultados, montarConsultas } from "@/lib/busca/consultas";
 import { BuscaIndisponivel } from "@/lib/busca/tipos";
 import { ipPrivado } from "@/lib/busca/baixar-pdf";
@@ -38,6 +39,31 @@ describe("provedor de busca (Brave) com chamadas simuladas", () => {
     expect(erro).toBeInstanceOf(BuscaIndisponivel);
     expect(erro.temporario).toBe(false);
     expect(f).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("provedor de busca (Tavily, gratuito) com chamadas simuladas", () => {
+  it("envia a chave como Bearer, pede no máximo 20 resultados e devolve resultados", async () => {
+    const f = vi.fn().mockResolvedValue(resposta(200, { results: [{ title: "Prova 2024", url: "https://x.gov.br/p.pdf", content: "gabarito", score: 0.9 }] }));
+    const r = await criarTavily("tvly-CHAVE", f, semEspera).buscar("consulta", 50);
+    expect(r).toEqual([{ titulo: "Prova 2024", url: "https://x.gov.br/p.pdf", trecho: "gabarito" }]);
+    const [url, init] = f.mock.calls[0];
+    expect(url).toBe("https://api.tavily.com/search");
+    expect(init.headers.Authorization).toBe("Bearer tvly-CHAVE");
+    const corpo = JSON.parse(init.body);
+    expect(corpo).toMatchObject({ query: "consulta", max_results: 20, search_depth: "basic" });
+  });
+  it("cota do mês esgotada não insiste e explica", async () => {
+    const f = vi.fn().mockResolvedValue(resposta(432));
+    const erro = await criarTavily("k", f, semEspera).buscar("q", 5).catch((e) => e);
+    expect(erro.temporario).toBe(false);
+    expect(erro.message).toContain("cota gratuita");
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+  it("tenta no máximo 3 vezes em erro temporário", async () => {
+    const f = vi.fn().mockResolvedValue(resposta(503));
+    await expect(criarTavily("k", f, semEspera).buscar("q", 5)).rejects.toMatchObject({ temporario: true });
+    expect(f).toHaveBeenCalledTimes(3);
   });
 });
 

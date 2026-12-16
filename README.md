@@ -51,7 +51,7 @@ src/app/(app)/           Área logada (painel, concursos, minha conta)
 src/lib/edital/          Leitura do PDF e interpretação do edital (sem IA)
 src/lib/concursos/       Cadastro do concurso e árvore do conteúdo programático
 src/lib/provas/          Provas anteriores: questões, gabaritos, classificação, relevância
-src/lib/busca/           Pesquisa na web (Brave) e download seguro de PDFs públicos
+src/lib/busca/           Pesquisa na web (Tavily ou Brave) e download seguro de PDFs públicos
 src/lib/analise/         Cálculo de incidência e prioridade por assunto (sem IA)
 tests/                   unit, integracao, e2e
 docs/                    Decisões de arquitetura e relatórios por etapa
@@ -59,4 +59,4 @@ docs/                    Decisões de arquitetura e relatórios por etapa
 
 ## Variáveis de ambiente
 
-Veja `.env.example`. `SUPABASE_SECRET_KEY` e `BRAVE_SEARCH_API_KEY` só existem no servidor e nunca vão para o navegador.
+Veja `.env.example`. `SUPABASE_SECRET_KEY` e as chaves de busca (`TAVILY_API_KEY`, `BRAVE_SEARCH_API_KEY`) só existem no servidor e nunca vão para o navegador.

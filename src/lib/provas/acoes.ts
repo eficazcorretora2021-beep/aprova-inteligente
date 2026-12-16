@@ -9,8 +9,8 @@ import { errosDoZod } from "@/lib/auth/validacao";
 import { chave } from "@/lib/edital/texto";
 import { extrairTextoPdf, sha256Hex } from "@/lib/edital/pdf";
 import { hojeBrasil } from "@/lib/datas";
-import { obterProvedorBusca, LIMITE_BUSCAS_DIA, VALIDADE_CACHE_BUSCA_DIAS } from "@/lib/busca/config";
-import { classificarResultados, montarConsultas } from "@/lib/busca/consultas";
+import { obterProvedorBusca, LIMITE_BUSCAS_DIA } from "@/lib/busca/config";
+import { classificarResultados, montarConsultas, type FonteClassificada } from "@/lib/busca/consultas";
 import { BuscaIndisponivel, type ResultadoBusca } from "@/lib/busca/tipos";
 import { baixarPdfPublico } from "@/lib/busca/baixar-pdf";
 import { extrairQuestoes } from "./extrair-questoes";
@@ -40,8 +40,15 @@ async function provaDoUsuario(cpId: string) {
 // ---------------------------------------------------------------------------
 // Pesquisa automática
 // ---------------------------------------------------------------------------
-export type ResultadoPesquisa = Resultado & { configurado: boolean; novas?: number; reaproveitadas?: number };
+export type SugestaoProva = Pick<FonteClassificada, "titulo" | "url" | "dominio" | "confiabilidade" | "ehPdf" | "ano" | "banca">;
+export type ResultadoPesquisa = Resultado & { configurado: boolean; sugestoes?: SugestaoProva[] };
 
+/**
+ * Pesquisa provas na web e devolve as sugestões direto para a tela.
+ * Os termos do provedor de busca proíbem guardar ou criar banco de dados com os
+ * resultados: nada da resposta da busca é gravado (nem cache). Só fica salvo o
+ * que o candidato confirmar no formulário e o que vier do PDF oficial baixado.
+ */
 export async function pesquisarProvas(concursoId: string): Promise<ResultadoPesquisa> {
   const usuario = await exigirUsuario();
   const concurso = await concursoDoUsuario(concursoId);
@@ -56,31 +63,20 @@ export async function pesquisarProvas(concursoId: string): Promise<ResultadoPesq
     };
 
   const admin = criarClienteAdmin();
-  const supabase = await criarClienteServidor();
   const desde = new Date(Date.now() - 86_400_000).toISOString();
+  // O registro de uso guarda só contagem, custo e duração (nunca a consulta ou o resultado).
   const { count: usadas } = await admin
     .from("uso_ia")
     .select("id", { count: "exact", head: true })
     .eq("user_id", usuario.id)
     .eq("operacao", "busca_web")
-    .eq("reaproveitado_cache", false)
     .gte("created_at", desde);
 
   const resultados: ResultadoBusca[] = [];
-  let reaproveitadas = 0;
   let falha: string | null = null;
   let feitas = usadas ?? 0;
 
   for (const consulta of montarConsultas(concurso)) {
-    const chaveCache = await sha256Hex(new TextEncoder().encode(`busca:${provedor.nome}:${consulta.toLowerCase()}`));
-    const { data: cache } = await admin.from("cache_ia").select("resultado, expira_em, acessos").eq("chave", chaveCache).maybeSingle();
-    if (cache && (!cache.expira_em || cache.expira_em > new Date().toISOString())) {
-      resultados.push(...(cache.resultado as ResultadoBusca[]));
-      reaproveitadas++;
-      await admin.from("cache_ia").update({ acessos: (cache.acessos ?? 0) + 1 }).eq("chave", chaveCache);
-      await admin.from("uso_ia").insert({ user_id: usuario.id, operacao: "busca_web", provedor: provedor.nome, reaproveitado_cache: true, custo_estimado_usd: 0 });
-      continue;
-    }
     if (feitas >= LIMITE_BUSCAS_DIA) {
       falha = `Limite diário de ${LIMITE_BUSCAS_DIA} pesquisas atingido. Tente amanhã ou adicione provas pelo PDF.`;
       break;
@@ -90,13 +86,6 @@ export async function pesquisarProvas(concursoId: string): Promise<ResultadoPesq
       const r = await provedor.buscar(consulta, 20);
       feitas++;
       resultados.push(...r);
-      await admin.from("cache_ia").upsert({
-        chave: chaveCache,
-        operacao: "busca_web",
-        modelo: provedor.nome,
-        resultado: r,
-        expira_em: new Date(Date.now() + VALIDADE_CACHE_BUSCA_DIAS * 86_400_000).toISOString(),
-      });
       await admin.from("uso_ia").insert({
         user_id: usuario.id, operacao: "busca_web", provedor: provedor.nome,
         custo_estimado_usd: provedor.custoPorConsultaUsd, duracao_ms: Date.now() - inicio,
@@ -109,48 +98,17 @@ export async function pesquisarProvas(concursoId: string): Promise<ResultadoPesq
     }
   }
 
-  const fontes = classificarResultados(resultados, Number(hojeBrasil().slice(0, 4))).slice(0, 15);
-  let novas = 0;
-  for (const f of fontes) {
-    const { data: fonte } = await admin
-      .from("fontes")
-      .upsert({ url: f.url, dominio: f.dominio, tipo: f.tipo, confiabilidade: f.confiabilidade, consultado_em: new Date().toISOString() }, { onConflict: "url" })
-      .select("id")
-      .single();
-    if (!fonte) continue;
-    let { data: prova } = await admin.from("provas").select("id").eq("fonte_id", fonte.id).maybeSingle();
-    if (!prova) {
-      ({ data: prova } = await admin
-        .from("provas")
-        .insert({ nome: f.titulo.slice(0, 200), banca_nome: f.banca, ano: f.ano, fonte_id: fonte.id, confiabilidade: f.confiabilidade })
-        .select("id")
-        .single());
-    }
-    if (!prova) continue;
-    const { error } = await supabase.from("concurso_provas").insert({
-      concurso_id: concursoId,
-      prova_id: prova.id,
-      nome: f.titulo.slice(0, 200),
-      ano: f.ano,
-      banca_nome: f.banca,
-      link: f.url,
-      relevancia: 1,
-      origem: "busca",
-      status: "candidata",
-      motivo: `Encontrada em ${f.dominio} (confiabilidade ${f.confiabilidade}/5${f.ehPdf ? ", PDF" : ""}).`,
-    });
-    if (!error) novas++;
-  }
+  const sugestoes: SugestaoProva[] = classificarResultados(resultados, Number(hojeBrasil().slice(0, 4)))
+    .slice(0, 15)
+    .map(({ titulo, url, dominio, confiabilidade, ehPdf, ano, banca }) => ({ titulo, url, dominio, confiabilidade, ehPdf, ano, banca }));
 
-  revalidatePath(`/concursos/${concursoId}/provas`);
-  if (!fontes.length)
-    return { ok: !falha, configurado: true, novas: 0, reaproveitadas, mensagem: falha ?? "A pesquisa não encontrou provas confiáveis. Adicione provas pelo PDF, se tiver." };
+  if (!sugestoes.length)
+    return { ok: !falha, configurado: true, sugestoes, mensagem: falha ?? "A pesquisa não encontrou provas confiáveis. Adicione provas pelo PDF, se tiver." };
   return {
     ok: true,
     configurado: true,
-    novas,
-    reaproveitadas,
-    mensagem: `${novas} nova(s) prova(s) encontrada(s) para você conferir.${falha ? ` Atenção: ${falha}` : ""}`,
+    sugestoes,
+    mensagem: `${sugestoes.length} sugestão(ões) para você conferir.${falha ? ` Atenção: ${falha}` : ""}`,
   };
 }
 
