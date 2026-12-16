@@ -1,36 +1,55 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Aprova Inteligente
 
-## Getting Started
+Seu professor particular, estrategista e treinador para concursos públicos.
 
-First, run the development server:
+Aplicação Next.js (TypeScript) + Supabase (PostgreSQL, Auth, Storage). Cada candidato usa a própria conta e os dados ficam isolados por Row Level Security.
+
+## Estado atual
+
+| Etapa | Situação |
+|---|---|
+| 1. Auditoria e arquitetura | Concluída |
+| 2. Banco de dados e autenticação | Concluída (ver `docs/relatorio-etapa-2.md`) |
+| 3 a 12 | Pendentes |
+
+## Rodar localmente
+
+Requisitos: Node 22+, Docker.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run db:start          # sobe o Supabase local (Docker) e mostra as chaves
+cp .env.example .env.local  # preencha com as chaves exibidas pelo comando acima
+npm run db:reset          # aplica as migrações
+npm run dev               # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+E-mails de confirmação e recuperação de senha, em ambiente local, aparecem no Mailpit: http://127.0.0.1:54324
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Testes
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run typecheck
+npm test                  # unitários
+npm run test:integracao   # banco e isolamento (exige Supabase local)
+npm run test:e2e          # telas no navegador (exige Supabase local e Chrome)
+```
 
-## Learn More
+Os testes de integração se recusam a rodar se a URL do Supabase não for local.
 
-To learn more about Next.js, take a look at the following resources:
+## Estrutura
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```
+supabase/migrations/     Esquema do banco e políticas de segurança
+src/proxy.ts             Renova a sessão e protege rotas
+src/lib/supabase/        Clientes Supabase (usuário e administrativo)
+src/lib/auth/            Validação, ações de login/cadastro/senha/exclusão, sessão
+src/app/(publico)/       Entrar, criar conta, recuperar senha
+src/app/(app)/           Área logada (painel, minha conta)
+tests/                   unit, integracao, e2e
+docs/                    Decisões de arquitetura e relatórios por etapa
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Variáveis de ambiente
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Veja `.env.example`. `SUPABASE_SECRET_KEY` só existe no servidor e nunca vai para o navegador.
