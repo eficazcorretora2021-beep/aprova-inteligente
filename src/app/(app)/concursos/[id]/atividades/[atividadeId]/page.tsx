@@ -8,10 +8,11 @@ import { formatarData } from "@/lib/datas";
 import { obterProvedorIA } from "@/lib/ia/config";
 import { MENSAGEM_SEM_IA } from "@/lib/ia/executar";
 import { ROTULO_TIPO_ERRO, validarMaterial, type TipoErro } from "@/lib/ia/prompts";
-import { precisaRecuperacao, resumirBateria, TAMANHO_BATERIA } from "@/lib/questoes/bateria";
+import { precisaRecuperacao, resumirBateria, tamanhoDaAtividade } from "@/lib/questoes/bateria";
 import { QuestaoBateria, type QuestaoTela } from "@/components/bateria/questao-bateria";
 import { ProfessorErro } from "@/components/bateria/professor-erro";
 import { VerMaterial } from "@/components/bateria/material";
+import { formatarTempo, rotuloOrigem, textoResposta } from "@/lib/questoes/origem";
 import {
   BotaoExplicacaoAssunto, BotaoFinalizar, BotaoMontarBateria, BotaoRecuperacao, BotaoReportar,
 } from "@/components/bateria/acoes-bateria";
@@ -24,21 +25,6 @@ type QuestaoBanco = {
 };
 type Resposta = { id: string; questao_id: string; resposta: string; correta: boolean; tempo_segundos: number | null; tipo_erro: string | null };
 
-/** Rótulo obrigatório de origem: nunca apresentar inédita como oficial. */
-function rotuloOrigem(q: QuestaoBanco): { rotulo: string; aviso: string | null } {
-  if (q.origem === "oficial") {
-    const ano = q.provas?.ano ?? q.ano;
-    return { rotulo: `Questão oficial · ${q.provas?.nome ?? "prova cadastrada"}${ano ? ` (${ano})` : ""}`, aviso: null };
-  }
-  if (q.origem === "adaptada") return { rotulo: "Questão adaptada de prova", aviso: "Adaptada de uma questão de prova; não é o texto oficial." };
-  return {
-    rotulo: "Inédita criada por IA para treino",
-    aviso: "Questão inédita criada por inteligência artificial para treino. Não é questão oficial de prova e pode conter erro: se achar algo errado, reporte.",
-  };
-}
-
-const formatarTempo = (s: number) => (s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`);
-const textoResposta = (tipo: string, l: string) => (tipo === "certo_errado" ? (l === "C" ? "Certo" : l === "E" ? "Errado" : l) : l);
 
 export default async function PaginaAtividade({ params }: PageProps<"/concursos/[id]/atividades/[atividadeId]">) {
   await exigirUsuario();
@@ -47,11 +33,13 @@ export default async function PaginaAtividade({ params }: PageProps<"/concursos/
   const supabase = await criarClienteServidor();
   const { data: a } = await supabase
     .from("atividades")
-    .select("id, tipo, status, data, objetivo, assunto_id, origem_atividade_id, assuntos(nome, disciplinas(nome)), planos!inner(concurso_id, ativo, concursos(nome))")
+    .select("id, tipo, status, data, objetivo, assunto_id, plano_id, origem_atividade_id, assuntos(nome, disciplinas(nome)), planos!inner(concurso_id, ativo, concursos(nome))")
     .eq("id", atividadeId)
     .maybeSingle();
   const plano = a?.planos as unknown as { concurso_id: string; ativo: boolean; concursos: { nome: string } } | undefined;
-  if (!a || !plano || plano.concurso_id !== id || !a.assunto_id || !["estudo", "recuperacao"].includes(a.tipo)) notFound();
+  if (!a || !plano || plano.concurso_id !== id || !a.assunto_id || !["estudo", "recuperacao", "revisao"].includes(a.tipo)) notFound();
+  const TAMANHO = tamanhoDaAtividade(a.tipo);
+  const ehRevisao = a.tipo === "revisao";
   const assunto = a.assuntos as unknown as { nome: string; disciplinas: { nome: string } };
 
   const [{ data: bat }, { data: resp }, { data: mats }, { data: recup }] = await Promise.all([
@@ -92,6 +80,17 @@ export default async function PaginaAtividade({ params }: PageProps<"/concursos/
   const { data: recAula } = await supabase.from("aulas_recomendadas").select("percentual_antes").eq("atividade_questoes_id", atividadeId).maybeSingle();
   const antesAula = recAula?.percentual_antes === null || recAula?.percentual_antes === undefined ? null : Number(recAula.percentual_antes);
 
+  const { data: proxRev } = await supabase
+    .from("atividades")
+    .select("data")
+    .eq("plano_id", a.plano_id)
+    .eq("assunto_id", a.assunto_id)
+    .eq("tipo", "revisao")
+    .eq("status", "pendente")
+    .gt("data", a.data)
+    .order("data")
+    .limit(1)
+    .maybeSingle();
   const iaDisponivel = obterProvedorIA() !== null;
   const concluida = a.status === "concluida";
   const resumo = resumirBateria(respostas);
@@ -103,7 +102,7 @@ export default async function PaginaAtividade({ params }: PageProps<"/concursos/
       <div>
         <Link href={`/concursos/${id}/plano`} className="text-sm text-indigo-700 underline">← Plano de estudos</Link>
         <p className="mt-2 text-xs font-medium uppercase tracking-wide text-slate-500">
-          {a.tipo === "recuperacao" ? "Recuperação" : "Estudo"} · {formatarData(a.data)} · {plano.concursos.nome}
+          {a.tipo === "recuperacao" ? "Recuperação" : ehRevisao ? "Revisão" : "Estudo"} · {formatarData(a.data)} · {plano.concursos.nome}
         </p>
         <h1 className="text-2xl font-semibold text-slate-900 break-words">{titulo}</h1>
         {a.objetivo && <p className="mt-1 text-slate-600">{a.objetivo}</p>}
@@ -139,25 +138,25 @@ export default async function PaginaAtividade({ params }: PageProps<"/concursos/
       </div>
 
       <div className="rounded-2xl border border-indigo-200 bg-white p-5">
-        <h2 className="mb-3 text-lg font-semibold text-slate-900">Bateria de questões</h2>
+        <h2 className="mb-3 text-lg font-semibold text-slate-900">{ehRevisao ? "Questões de revisão" : "Bateria de questões"}</h2>
         {questoes.length === 0 && !concluida && (
           <div className="flex flex-col gap-3">
             <p className="text-sm text-slate-700">
-              São {TAMANHO_BATERIA} questões deste assunto, uma por vez, com correção na hora. Usamos primeiro questões das suas provas cadastradas
+              {ehRevisao ? "Revisão rápida: " : ""}São {TAMANHO} questões deste assunto, uma por vez, com correção na hora.{ehRevisao ? " Primeiro voltam questões que você errou. " : " "}Usamos primeiro questões das suas provas cadastradas
               {iaDisponivel ? " e completamos com questões inéditas criadas por IA para treino (sempre identificadas)." : "."}
             </p>
-            <BotaoMontarBateria atividadeId={atividadeId} parcial={false} />
+            <BotaoMontarBateria atividadeId={atividadeId} parcial={false} tamanho={TAMANHO} />
           </div>
         )}
         {questoes.length === 0 && concluida && <p className="text-sm text-slate-600">Esta atividade foi marcada como concluída sem questões no sistema.</p>}
 
-        {questoes.length > 0 && questoes.length < TAMANHO_BATERIA && !concluida && (
+        {questoes.length > 0 && questoes.length < TAMANHO && !concluida && (
           <div className="mb-4 flex flex-col gap-2">
             <Aviso tipo="info">
-              Bateria incompleta: {questoes.length} de {TAMANHO_BATERIA} questões. Faltam questões deste assunto no banco. Cadastre provas anteriores
+              Bateria incompleta: {questoes.length} de {TAMANHO} questões. Faltam questões deste assunto no banco. Cadastre provas anteriores
               {iaDisponivel ? " ou tente completar de novo." : " ou configure o professor com IA."}
             </Aviso>
-            <BotaoMontarBateria atividadeId={atividadeId} parcial />
+            <BotaoMontarBateria atividadeId={atividadeId} parcial tamanho={TAMANHO} />
           </div>
         )}
 
@@ -206,6 +205,11 @@ export default async function PaginaAtividade({ params }: PageProps<"/concursos/
                 {(resumo.percentual ?? 0) > (antes.percentual ?? 0) ? " Você melhorou!" : " Continue revisando este assunto; ele voltará nas próximas revisões."}
               </Aviso>
             )}
+            {plano.ativo && (
+              <p className="text-sm text-slate-700">
+                {proxRev ? `Próxima revisão deste assunto: ${formatarData(proxRev.data)} (o intervalo se ajusta ao seu resultado).` : "Não há outra revisão deste assunto programada antes da prova."}
+              </p>
+            )}
             {!antes && antesAula !== null && (
               <Aviso tipo={(resumo.percentual ?? 0) > antesAula ? "sucesso" : "info"}>
                 Antes da aula: {antesAula}% de acertos neste assunto. Depois da aula: {resumo.percentual}%.
@@ -217,7 +221,7 @@ export default async function PaginaAtividade({ params }: PageProps<"/concursos/
                 Reforço deste assunto: aulas gratuitas, mapa mental e áudio
               </Link>
             )}
-            {a.tipo === "estudo" && precisaRecuperacao(resumo) && (
+            {a.tipo !== "recuperacao" && precisaRecuperacao(resumo) && (
               <div className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50/50 p-4">
                 <p className="text-sm text-slate-800">
                   Seu aproveitamento ficou abaixo de 60%. A recuperação traz uma aula focada nos seus erros e uma nova bateria de 10 questões para comparar.

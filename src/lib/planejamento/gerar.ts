@@ -11,6 +11,8 @@
 import { diasEntre } from "@/lib/datas";
 
 export const QUESTOES_POR_ASSUNTO = 10;
+/** Questões da revisão rápida (mini-bateria de revisão espaçada). */
+export const TAMANHO_REVISAO = 5;
 
 export type Fase = "base" | "aprofundamento" | "intensiva" | "reta_final" | "revisao_leve" | "vespera";
 
@@ -256,8 +258,8 @@ export function gerarPlano(e: EntradaPlano): ResultadoPlano {
     for (const [assuntoId, r] of [...hojeRevisa, ...extras]) {
       atividades.push({
         data, ordem: ordem++, tipo: "revisao", fase, assuntoId,
-        objetivo: `Revisão ${r.numero}: reler o resumo e os erros anotados deste assunto.`,
-        tempoMin: cfg.minutosRevisao, qtdQuestoes: 0, proximaRevisao: null,
+        objetivo: `Revisão ${r.numero}: reler o resumo e os erros anotados deste assunto e fazer 5 questões rápidas.`,
+        tempoMin: cfg.minutosRevisao, qtdQuestoes: TAMANHO_REVISAO, proximaRevisao: null,
       });
       revisoesPendentes.delete(assuntoId);
       revisoesTotal++;

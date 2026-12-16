@@ -53,7 +53,7 @@ function ItemAtividade({ a, concursoId }: { a: Atividade; concursoId: string }) 
       {a.objetivo && <p className="mt-1 text-sm text-slate-700">{a.objetivo}</p>}
       {a.proxima_revisao && <p className="mt-1 text-xs text-slate-500">Próxima revisão: {formatarData(a.proxima_revisao)}</p>}
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        {a.assuntos && (a.tipo === "estudo" || a.tipo === "recuperacao") && (
+        {a.assuntos && (a.tipo === "estudo" || a.tipo === "recuperacao" || a.tipo === "revisao") && (
           <Link
             href={`/concursos/${concursoId}/atividades/${a.id}`}
             aria-label={`${a.status === "concluida" ? "Ver resultado" : "Começar"}: ${titulo}`}

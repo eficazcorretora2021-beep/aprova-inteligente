@@ -3,6 +3,10 @@ import { bancaChave } from "@/lib/provas/banca-chave";
 import type { TipoQuestao } from "@/lib/ia/prompts";
 
 export const TAMANHO_BATERIA = 10;
+/** Revisão é rápida: 5 questões. Estudo e recuperação: sempre 10 (regra obrigatória). */
+import { TAMANHO_REVISAO } from "@/lib/planejamento/gerar";
+export { TAMANHO_REVISAO };
+export const tamanhoDaAtividade = (tipo: string) => (tipo === "revisao" ? TAMANHO_REVISAO : TAMANHO_BATERIA);
 
 export type Candidata = {
   id: string;

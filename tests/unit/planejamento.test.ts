@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gerarPlano, faseDoDia, somarDias, QUESTOES_POR_ASSUNTO, type AssuntoPlano, type EntradaPlano, type ResultadoPlano } from "@/lib/planejamento/gerar";
+import { gerarPlano, faseDoDia, somarDias, QUESTOES_POR_ASSUNTO, TAMANHO_REVISAO, type AssuntoPlano, type EntradaPlano, type ResultadoPlano } from "@/lib/planejamento/gerar";
 import { diasEntre } from "@/lib/datas";
 
 const HOJE = "2027-01-04"; // segunda-feira
@@ -34,6 +34,10 @@ function conferirRegras(p: ResultadoPlano, e: EntradaPlano) {
     // 10 questões por assunto programado
     if (a.tipo === "estudo" || a.tipo === "recuperacao") {
       expect(a.qtdQuestoes).toBe(QUESTOES_POR_ASSUNTO);
+      expect(a.assuntoId).not.toBeNull();
+    } else if (a.tipo === "revisao") {
+      // Revisão espaçada: mini-bateria de 5 questões
+      expect(a.qtdQuestoes).toBe(TAMANHO_REVISAO);
       expect(a.assuntoId).not.toBeNull();
     } else expect(a.qtdQuestoes).toBe(0);
     // Respeita dias disponíveis
@@ -153,7 +157,7 @@ describe("cenários de disponibilidade", () => {
     const p = gerarPlano(e);
     conferirRegras(p, e);
     const porDia = new Map<string, number>();
-    for (const a of p.atividades.filter((x) => x.qtdQuestoes > 0)) porDia.set(a.data, (porDia.get(a.data) ?? 0) + 1);
+    for (const a of p.atividades.filter((x) => x.qtdQuestoes === QUESTOES_POR_ASSUNTO)) porDia.set(a.data, (porDia.get(a.data) ?? 0) + 1);
     expect(Math.max(...porDia.values())).toBe(1);
   });
 

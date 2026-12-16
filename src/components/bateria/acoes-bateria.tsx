@@ -23,12 +23,12 @@ function useAcao() {
   return { pendente, msg, executar, router };
 }
 
-export function BotaoMontarBateria({ atividadeId, parcial }: { atividadeId: string; parcial: boolean }) {
+export function BotaoMontarBateria({ atividadeId, parcial, tamanho = 10 }: { atividadeId: string; parcial: boolean; tamanho?: number }) {
   const { pendente, msg, executar } = useAcao();
   return (
     <div className="flex flex-col gap-2">
       <button type="button" className={`self-start ${botaoPrincipal}`} disabled={pendente} onClick={() => executar(() => montarBateria(atividadeId))}>
-        {pendente ? "Preparando as questões… (pode levar alguns segundos)" : parcial ? "Tentar completar a bateria" : "Começar a bateria de 10 questões"}
+        {pendente ? "Preparando as questões… (pode levar alguns segundos)" : parcial ? "Tentar completar a bateria" : `Começar ${tamanho === 10 ? "a bateria de 10 questões" : `as ${tamanho} questões de revisão`}`}
       </button>
       {msg && !msg.ok && <Aviso tipo="erro">{msg.texto}</Aviso>}
       {msg && msg.ok && msg.texto !== "Bateria pronta." && <Aviso tipo="info">{msg.texto}</Aviso>}
