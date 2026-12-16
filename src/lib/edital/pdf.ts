@@ -18,7 +18,10 @@ export function validarArquivoPdf(bytes: Uint8Array): string | null {
 }
 
 /** Extrai o texto do PDF uma única vez. Não usa IA. */
-export async function extrairTextoPdf(bytes: Uint8Array): Promise<ResultadoPdf> {
+export async function extrairTextoPdf(
+  bytes: Uint8Array,
+  opcoes: { minimoCaracteres?: number; mensagemSemTexto?: string } = {},
+): Promise<ResultadoPdf> {
   const invalido = validarArquivoPdf(bytes);
   if (invalido) return { status: "falhou", erro: invalido };
 
@@ -40,11 +43,14 @@ export async function extrairTextoPdf(bytes: Uint8Array): Promise<ResultadoPdf> 
     const { text } = await extractText(pdf, { mergePages: false });
     const texto = (text as string[]).join("\n\n");
     const caracteres = texto.replace(/\s/g, "").length;
-    if (caracteres < Math.max(50, paginas * 20)) {
+    // Documentos curtos (ex.: gabarito de uma página) usam um mínimo menor.
+    if (caracteres < (opcoes.minimoCaracteres ?? Math.max(50, paginas * 20))) {
       return {
         status: "requer_ocr",
         paginas,
-        erro: "O PDF parece ser uma imagem escaneada, sem texto selecionável. Envie o edital oficial em PDF com texto ou cadastre o conteúdo manualmente.",
+        erro:
+          opcoes.mensagemSemTexto ??
+          "O PDF parece ser uma imagem escaneada, sem texto selecionável. Envie o edital oficial em PDF com texto ou cadastre o conteúdo manualmente.",
       };
     }
     return { status: "concluida", texto, paginas };

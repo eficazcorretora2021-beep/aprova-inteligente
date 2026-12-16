@@ -27,3 +27,27 @@ export async function entrar(page: Page, email: string, senha: string) {
   await page.getByRole("button", { name: "Entrar" }).click();
   await page.waitForURL(/\/painel$/);
 }
+
+/** Cria um concurso com disciplinas e assuntos já cadastrados (atalho para testes da Etapa 4). */
+export async function concursoComConteudo(userId: string) {
+  const { data: c, error } = await admin
+    .from("concursos")
+    .insert({ user_id: userId, nome: "Prefeitura de Cidade Exemplo", cargo: "Auxiliar Administrativo", orgao: "Prefeitura de Cidade Exemplo", banca_nome: "AOCP", horas_por_dia: 3, dias_semana: [1, 2, 3, 4, 5] })
+    .select()
+    .single();
+  if (error) throw error;
+  const estrutura: [string, string, number, string[]][] = [
+    ["Língua Portuguesa", "lingua portuguesa", 2, ["Compreensão e interpretação de textos", "Emprego do sinal indicativo de crase", "Concordância verbal e nominal"]],
+    ["Matemática", "matematica", 1, ["Porcentagem", "Regra de três simples e composta", "Frações e números decimais"]],
+    ["Noções de Informática", "nocoes de informatica", 1, ["Segurança da informação: vírus, backup e senhas", "Editores de texto e planilhas"]],
+  ];
+  for (const [i, [nome, chave, peso, assuntos]] of estrutura.entries()) {
+    const { data: d, error: e1 } = await admin.from("disciplinas").insert({ user_id: userId, concurso_id: c.id, nome, chave, peso, ordem: i }).select().single();
+    if (e1) throw e1;
+    const { error: e2 } = await admin
+      .from("assuntos")
+      .insert(assuntos.map((a, j) => ({ user_id: userId, disciplina_id: d.id, nome: a, chave: a.toLowerCase(), ordem: j })));
+    if (e2) throw e2;
+  }
+  return c.id as string;
+}

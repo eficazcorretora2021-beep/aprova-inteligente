@@ -30,3 +30,15 @@ O navegador envia o PDF ao bucket privado `editais` (pasta do próprio usuário)
 
 ## ADR-010 — Salvar o conteúdo programático preservando ids
 A função `salvar_conteudo_programatico` (transação única, com RLS) casa disciplinas e assuntos pelo nome normalizado (`chave`): o que continua mantém o id e, portanto, o histórico de desempenho; o que sai é removido. Remover um assunto não apaga respostas (a referência fica nula).
+
+## ADR-011 — Pesquisa de provas pela Brave Search API (Etapa 4)
+A API de busca do Google (Custom Search JSON) não aceita novos clientes e será desligada em 1º/1/2027. A Brave Search API tem crédito mensal gratuito (cerca de 1.000 pesquisas) e cobra por uso depois disso. O provedor fica atrás da interface `ProvedorBusca` (`src/lib/busca`), então pode ser trocado sem mexer nas telas. Cada concurso gera no máximo 3 consultas; resultados ficam em cache por 30 dias (`cache_ia`) e há limite diário por pessoa (`BUSCA_LIMITE_DIA`). Sites pagos de questões são descartados; sites de bancas e órgãos públicos têm prioridade. Resultados são só sugestões: nada entra na análise sem confirmação do candidato.
+
+## ADR-012 — Provas anteriores com metadados privados
+`concurso_provas` guarda nome, ano, banca, órgão, cargo e link da prova escolhida por cada pessoa (com RLS), e `prova_id` (catálogo compartilhado) passou a ser opcional. Assim, uma prova enviada por alguém não aparece para outras pessoas. As questões extraídas ficam em `questoes` com `owner_user_id` do dono e são gravadas pelo servidor; um gatilho impede ligar questão a prova de outra pessoa e o banco exige prova de origem para questão oficial.
+
+## ADR-013 — Classificação de questões por palavras-chave, sem IA
+A disciplina vem da seção da prova (casamento pelo nome). O assunto vem de palavras-chave do nome do assunto no edital, com pesos e uma lista de sinônimos. Quando a confiança é baixa a questão fica "sem assunto". A correção manual do candidato é preservada nas reclassificações. A IA poderá ajudar nos casos sem assunto numa etapa futura.
+
+## ADR-014 — Download de PDF a partir de link com proteção contra SSRF
+O servidor só baixa de `http(s)`, recusa endereços de rede interna (inclusive após redirecionamento, no máximo 3), limita a 20 MB e exige conteúdo PDF. Limitação conhecida: a checagem é feita pela resolução de DNS antes da conexão, então um ataque de "DNS rebinding" ainda é teoricamente possível; em produção (Vercel) não há serviços internos expostos, o que reduz o risco.

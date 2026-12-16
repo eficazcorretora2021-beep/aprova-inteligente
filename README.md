@@ -11,7 +11,8 @@ Aplicação Next.js (TypeScript) + Supabase (PostgreSQL, Auth, Storage). Cada ca
 | 1. Auditoria e arquitetura | Concluída |
 | 2. Banco de dados e autenticação | Concluída (ver `docs/relatorio-etapa-2.md`) |
 | 3. Cadastro e edital | Concluída (ver `docs/relatorio-etapa-3.md`) |
-| 4 a 12 | Pendentes |
+| 4. Pesquisa e análise de provas | Concluída (ver `docs/relatorio-etapa-4.md`) |
+| 5 a 12 | Pendentes |
 
 ## Rodar localmente
 
@@ -49,10 +50,13 @@ src/app/(publico)/       Entrar, criar conta, recuperar senha
 src/app/(app)/           Área logada (painel, concursos, minha conta)
 src/lib/edital/          Leitura do PDF e interpretação do edital (sem IA)
 src/lib/concursos/       Cadastro do concurso e árvore do conteúdo programático
+src/lib/provas/          Provas anteriores: questões, gabaritos, classificação, relevância
+src/lib/busca/           Pesquisa na web (Brave) e download seguro de PDFs públicos
+src/lib/analise/         Cálculo de incidência e prioridade por assunto (sem IA)
 tests/                   unit, integracao, e2e
 docs/                    Decisões de arquitetura e relatórios por etapa
 ```
 
 ## Variáveis de ambiente
 
-Veja `.env.example`. `SUPABASE_SECRET_KEY` só existe no servidor e nunca vai para o navegador.
+Veja `.env.example`. `SUPABASE_SECRET_KEY` e `BRAVE_SEARCH_API_KEY` só existem no servidor e nunca vão para o navegador.
