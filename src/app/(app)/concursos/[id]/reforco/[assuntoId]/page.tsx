@@ -167,7 +167,6 @@ export default async function PaginaReforcoAssunto({ params }: PageProps<"/concu
         <p className="mb-3 text-sm text-slate-600">Uma conversa de cerca de 3 minutos com duas vozes, sobre as suas dúvidas neste assunto. Só é gerado quando você pede.</p>
         {audioPronto && assinado?.signedUrl && (
           <div className="flex flex-col gap-1">
-            {/* eslint-disable-next-line jsx-a11y/media-has-caption -- a transcrição completa está logo abaixo */}
             <audio controls preload="none" src={assinado.signedUrl} className="w-full" aria-label="Áudio de reforço: professor e aluno" />
             <p className="text-xs text-slate-500">Voz gerada por IA{audioPronto.duracao_segundos ? ` · ${formatarDuracao(audioPronto.duracao_segundos)}` : ""}. Pode conter erro.</p>
           </div>

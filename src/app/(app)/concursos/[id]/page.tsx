@@ -43,17 +43,6 @@ export default async function PaginaConcurso({ params }: PageProps<"/concursos/[
         <Link href={`/concursos/${id}/editar`} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50">Editar dados</Link>
       </div>
 
-      <nav aria-label="Seções do concurso" className="flex flex-wrap gap-2">
-        <Link href={`/concursos/${id}/conteudo`} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50">Conteúdo programático</Link>
-        <Link href={`/concursos/${id}/provas`} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50">Provas anteriores</Link>
-        <Link href={`/concursos/${id}/analise`} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50">Análise de incidência</Link>
-        <Link href={`/concursos/${id}/diagnostico`} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50">Diagnóstico</Link>
-        <Link href={`/concursos/${id}/reforco`} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50">Reforço</Link>
-        <Link href={`/concursos/${id}/simulados`} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50">Simulados</Link>
-        <Link href={`/concursos/${id}/relatorios`} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50">Relatórios</Link>
-        <Link href={`/concursos/${id}/plano`} className="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-800">Plano de estudos</Link>
-      </nav>
-
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
           <p className="text-sm text-slate-500">Data da prova</p>

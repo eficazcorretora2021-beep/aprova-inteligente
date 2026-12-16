@@ -5,21 +5,12 @@ import { criarClienteServidor } from "@/lib/supabase/server";
 import { exigirUsuario } from "@/lib/auth/sessao";
 import { Aviso } from "@/components/formulario";
 import { BotaoPlano } from "@/components/plano/botao-plano";
-import { StatusAtividade } from "@/components/plano/status-atividade";
+import { ItemAtividade, type Atividade } from "@/components/plano/item-atividade";
 import { diasEntre, formatarData, hojeBrasil } from "@/lib/datas";
 import { DESCRICAO_FASE, faseDoDia, type Fase } from "@/lib/planejamento/gerar";
 
 export const metadata: Metadata = { title: "Plano de estudos | Aprova Inteligente" };
 
-const TIPO: Record<string, string> = {
-  estudo: "Estudo",
-  recuperacao: "Reforço",
-  revisao: "Revisão",
-  reforco_aula: "Aula de reforço",
-  revisao_leve: "Revisão leve",
-  descanso: "Descanso",
-};
-const STATUS: Record<string, string> = { pendente: "Pendente", concluida: "Concluída", adiada: "Adiada", nao_realizada: "Não realizada" };
 const NOME_FASE: Record<Fase, string> = {
   base: "Construção da base",
   aprofundamento: "Aprofundamento",
@@ -30,48 +21,6 @@ const NOME_FASE: Record<Fase, string> = {
 };
 const DIA_SEMANA = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 const rotuloData = (d: string) => `${DIA_SEMANA[new Date(`${d}T00:00:00Z`).getUTCDay()]}, ${formatarData(d)}`;
-
-type Atividade = {
-  id: string; data: string; ordem: number; tipo: string; status: string; objetivo: string | null; tempo_sugerido_min: number | null;
-  qtd_questoes: number; proxima_revisao: string | null; assunto_id: string | null; assuntos: { nome: string; disciplinas: { nome: string } } | null;
-};
-
-function ItemAtividade({ a, concursoId }: { a: Atividade; concursoId: string }) {
-  const titulo = a.assuntos ? `${a.assuntos.disciplinas.nome}: ${a.assuntos.nome}` : TIPO[a.tipo];
-  return (
-    <li className={`rounded-xl border p-3 ${a.status === "concluida" ? "border-emerald-200 bg-emerald-50/40" : "border-slate-200 bg-white"}`}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{TIPO[a.tipo]} · {STATUS[a.status]}</p>
-          <p className="font-medium text-slate-900">{titulo}</p>
-        </div>
-        <p className="text-sm text-slate-600">
-          {a.tempo_sugerido_min ? `${a.tempo_sugerido_min} min` : ""}
-          {a.qtd_questoes ? ` · ${a.qtd_questoes} questões` : ""}
-        </p>
-      </div>
-      {a.objetivo && <p className="mt-1 text-sm text-slate-700">{a.objetivo}</p>}
-      {a.proxima_revisao && <p className="mt-1 text-xs text-slate-500">Próxima revisão: {formatarData(a.proxima_revisao)}</p>}
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        {a.assuntos && (a.tipo === "estudo" || a.tipo === "recuperacao" || a.tipo === "revisao") && (
-          <Link
-            href={`/concursos/${concursoId}/atividades/${a.id}`}
-            aria-label={`${a.status === "concluida" ? "Ver resultado" : "Começar"}: ${titulo}`}
-            className="rounded-md bg-indigo-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-800"
-          >
-            {a.status === "concluida" ? "Ver resultado" : "Começar"}
-          </Link>
-        )}
-        {a.tipo === "reforco_aula" && a.assunto_id && (
-          <Link href={`/concursos/${concursoId}/reforco/${a.assunto_id}`} aria-label={`Abrir a aula: ${titulo}`} className="rounded-md bg-indigo-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-800">
-            Abrir a aula
-          </Link>
-        )}
-        <StatusAtividade id={a.id} status={a.status} rotulo={titulo} />
-      </div>
-    </li>
-  );
-}
 
 function ListaDias({ atividades, concursoId }: { atividades: Atividade[]; concursoId: string }) {
   const dias = [...new Set(atividades.map((a) => a.data))];

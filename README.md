@@ -16,7 +16,8 @@ Aplicação Next.js (TypeScript) + Supabase (PostgreSQL, Auth, Storage). Cada ca
 | 6. Questões e professor com IA | Concluída (ver `docs/relatorio-etapa-6.md`) |
 | 7. Aulas, mapas mentais e áudio | Concluída (ver `docs/relatorio-etapa-7.md`) |
 | 8. Revisões, simulados e relatórios | Concluída (ver `docs/relatorio-etapa-8.md`) |
-| 9 a 12 | Pendentes |
+| 9. Dashboard e experiência | Concluída (ver `docs/relatorio-etapa-9.md`) |
+| 10 a 12 | Pendentes |
 
 ## Rodar localmente
 
