@@ -21,3 +21,12 @@ Atividade de estudo/recuperação exige `qtd_questoes = 10`; revisão leve e des
 
 ## ADR-007 — Confirmação de e-mail obrigatória e mensagens neutras
 Cadastro e recuperação de senha respondem da mesma forma exista ou não o e-mail, para não revelar quem tem conta. Senha mínima: 8 caracteres com letras e números.
+
+## ADR-008 — Leitura do edital por regras, sem IA (Etapa 3)
+A extração de texto (unpdf) e a interpretação (data da prova, banca, disciplinas, assuntos, quadro de provas) são feitas por código, sem custo. O texto é extraído uma única vez e guardado em `editais.texto_extraido`; a interpretação fica em `editais.estrutura_extraida`. A IA poderá refinar casos difíceis numa etapa futura, usando só o trecho do conteúdo programático. Toda leitura automática passa por conferência do candidato antes de ser salva.
+
+## ADR-009 — Envio do PDF direto ao armazenamento
+O navegador envia o PDF ao bucket privado `editais` (pasta do próprio usuário), com o nome igual ao hash SHA-256 do conteúdo. O servidor baixa, confere o hash e processa. Evita o limite de tamanho de requisição das funções do servidor e impede reprocessar o mesmo arquivo. PDFs que falham na leitura são apagados do armazenamento.
+
+## ADR-010 — Salvar o conteúdo programático preservando ids
+A função `salvar_conteudo_programatico` (transação única, com RLS) casa disciplinas e assuntos pelo nome normalizado (`chave`): o que continua mantém o id e, portanto, o histórico de desempenho; o que sai é removido. Remover um assunto não apaga respostas (a referência fica nula).

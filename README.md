@@ -10,7 +10,8 @@ Aplicação Next.js (TypeScript) + Supabase (PostgreSQL, Auth, Storage). Cada ca
 |---|---|
 | 1. Auditoria e arquitetura | Concluída |
 | 2. Banco de dados e autenticação | Concluída (ver `docs/relatorio-etapa-2.md`) |
-| 3 a 12 | Pendentes |
+| 3. Cadastro e edital | Concluída (ver `docs/relatorio-etapa-3.md`) |
+| 4 a 12 | Pendentes |
 
 ## Rodar localmente
 
@@ -45,7 +46,9 @@ src/proxy.ts             Renova a sessão e protege rotas
 src/lib/supabase/        Clientes Supabase (usuário e administrativo)
 src/lib/auth/            Validação, ações de login/cadastro/senha/exclusão, sessão
 src/app/(publico)/       Entrar, criar conta, recuperar senha
-src/app/(app)/           Área logada (painel, minha conta)
+src/app/(app)/           Área logada (painel, concursos, minha conta)
+src/lib/edital/          Leitura do PDF e interpretação do edital (sem IA)
+src/lib/concursos/       Cadastro do concurso e árvore do conteúdo programático
 tests/                   unit, integracao, e2e
 docs/                    Decisões de arquitetura e relatórios por etapa
 ```

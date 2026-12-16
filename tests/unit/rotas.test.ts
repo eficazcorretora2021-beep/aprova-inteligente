@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { destinoSeguro, ehRotaAutenticacao, ehRotaProtegida } from "@/lib/rotas";
 
 describe("proteção de rotas", () => {
-  it.each(["/painel", "/painel/concursos", "/conta", "/conta/nova-senha"])("%s é protegida", (r) => {
+  it.each(["/painel", "/painel/concursos", "/conta", "/conta/nova-senha", "/concursos/novo", "/concursos/abc/conteudo"])("%s é protegida", (r) => {
     expect(ehRotaProtegida(r)).toBe(true);
   });
   it.each(["/", "/entrar", "/termos", "/painelfalso", "/contas"])("%s não é protegida", (r) => {

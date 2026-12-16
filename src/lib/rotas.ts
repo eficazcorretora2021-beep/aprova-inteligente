@@ -1,5 +1,5 @@
 /** Rotas que exigem login. */
-export const PREFIXOS_PROTEGIDOS = ["/painel", "/conta"] as const;
+export const PREFIXOS_PROTEGIDOS = ["/painel", "/conta", "/concursos"] as const;
 /** Rotas de autenticação: quem já está logado vai direto ao painel. */
 export const ROTAS_AUTENTICACAO = ["/entrar", "/cadastrar", "/recuperar-senha"] as const;
 

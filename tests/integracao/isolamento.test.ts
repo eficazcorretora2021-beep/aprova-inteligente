@@ -12,7 +12,7 @@ beforeAll(async () => {
   const c = await a.cliente.from("concursos").insert(concursoExemplo({ nome: "Concurso da Ana" })).select().single();
   if (c.error) throw c.error;
   concursoA = c.data.id;
-  const d = await a.cliente.from("disciplinas").insert({ concurso_id: concursoA, nome: "Português" }).select().single();
+  const d = await a.cliente.from("disciplinas").insert({ concurso_id: concursoA, nome: "Português", chave: "portugues" }).select().single();
   if (d.error) throw d.error;
   disciplinaA = d.data.id;
   const s = await a.cliente.from("assuntos").insert({ disciplina_id: disciplinaA, nome: "Crase", chave: "crase" }).select().single();
@@ -81,7 +81,7 @@ describe("isolamento entre usuários", () => {
   });
 
   it("B não pendura dados em registros de A, mesmo sabendo o id", async () => {
-    const d = await b.cliente.from("disciplinas").insert({ concurso_id: concursoA, nome: "Intrusa" });
+    const d = await b.cliente.from("disciplinas").insert({ concurso_id: concursoA, nome: "Intrusa", chave: "intrusa" });
     expect(d.error?.code).toBe("23503"); // chave estrangeira (id, user_id) recusa
     const s = await b.cliente.from("assuntos").insert({ disciplina_id: disciplinaA, nome: "Intruso", chave: "intruso" });
     expect(s.error?.code).toBe("23503");
@@ -221,7 +221,7 @@ describe("exclusão de conta", () => {
   it("apaga em cascata todos os dados do usuário", async () => {
     const c = await criarUsuario("Temporário");
     const conc = await c.cliente.from("concursos").insert(concursoExemplo()).select().single();
-    await c.cliente.from("disciplinas").insert({ concurso_id: conc.data!.id, nome: "Matemática" });
+    await c.cliente.from("disciplinas").insert({ concurso_id: conc.data!.id, nome: "Matemática", chave: "matematica" });
     await removerUsuario(c.id);
     for (const tabela of ["concursos", "disciplinas"]) {
       const { count } = await admin.from(tabela).select("id", { count: "exact", head: true }).eq("user_id", c.id);
