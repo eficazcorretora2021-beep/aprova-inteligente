@@ -4,7 +4,7 @@ Data: 2026-12-16
 
 ## O que foi implementado
 - Projeto Next.js 16 + TypeScript + Tailwind.
-- Esquema completo do banco (28 tabelas) para todos os módulos do comando mestre, com RLS em todas as tabelas, chaves compostas (id, user_id), validações e gatilhos (`supabase/migrations/20261216140506_esquema_inicial.sql`).
+- Esquema completo do banco (27 tabelas) para todos os módulos do comando mestre, com RLS em todas as tabelas, chaves compostas (id, user_id), validações e gatilhos (`supabase/migrations/20261216140506_esquema_inicial.sql`).
 - Cadastro com confirmação por e-mail, login, sair, recuperação de senha, troca de senha, exclusão de conta com todos os dados.
 - Proteção de rotas no proxy e nova verificação no servidor em cada página protegida.
 - Páginas provisórias de termos de uso e política de privacidade.
