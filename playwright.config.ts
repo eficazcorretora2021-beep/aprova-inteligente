@@ -20,5 +20,7 @@ export default defineConfig({
     url: "http://localhost:3000",
     reuseExistingServer: true,
     timeout: 240_000,
+    // IA simulada (sem rede e sem custo); só é aceita com banco local
+    env: { IA_PROVEDOR: "simulado" },
   },
 });

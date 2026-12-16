@@ -95,6 +95,7 @@ describe("isolamento entre usuários", () => {
       .insert({
         owner_user_id: a.id,
         origem: "inedita_ia",
+        modelo_ia: "simulado-1", // Etapa 6: inédita de IA sempre identifica o modelo
         disciplina_chave: "portugues",
         assunto_chave: "crase",
         tipo: "certo_errado",

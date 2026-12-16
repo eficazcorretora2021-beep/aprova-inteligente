@@ -35,7 +35,7 @@ type Atividade = {
   qtd_questoes: number; proxima_revisao: string | null; assuntos: { nome: string; disciplinas: { nome: string } } | null;
 };
 
-function ItemAtividade({ a }: { a: Atividade }) {
+function ItemAtividade({ a, concursoId }: { a: Atividade; concursoId: string }) {
   const titulo = a.assuntos ? `${a.assuntos.disciplinas.nome}: ${a.assuntos.nome}` : TIPO[a.tipo];
   return (
     <li className={`rounded-xl border p-3 ${a.status === "concluida" ? "border-emerald-200 bg-emerald-50/40" : "border-slate-200 bg-white"}`}>
@@ -51,12 +51,23 @@ function ItemAtividade({ a }: { a: Atividade }) {
       </div>
       {a.objetivo && <p className="mt-1 text-sm text-slate-700">{a.objetivo}</p>}
       {a.proxima_revisao && <p className="mt-1 text-xs text-slate-500">Próxima revisão: {formatarData(a.proxima_revisao)}</p>}
-      <div className="mt-2"><StatusAtividade id={a.id} status={a.status} rotulo={titulo} /></div>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        {a.assuntos && (a.tipo === "estudo" || a.tipo === "recuperacao") && (
+          <Link
+            href={`/concursos/${concursoId}/atividades/${a.id}`}
+            aria-label={`${a.status === "concluida" ? "Ver resultado" : "Começar"}: ${titulo}`}
+            className="rounded-md bg-indigo-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-800"
+          >
+            {a.status === "concluida" ? "Ver resultado" : "Começar"}
+          </Link>
+        )}
+        <StatusAtividade id={a.id} status={a.status} rotulo={titulo} />
+      </div>
     </li>
   );
 }
 
-function ListaDias({ atividades }: { atividades: Atividade[] }) {
+function ListaDias({ atividades, concursoId }: { atividades: Atividade[]; concursoId: string }) {
   const dias = [...new Set(atividades.map((a) => a.data))];
   return (
     <div className="flex flex-col gap-4">
@@ -69,7 +80,7 @@ function ListaDias({ atividades }: { atividades: Atividade[] }) {
             <h3 className="mb-2 text-sm font-semibold text-slate-800">
               {rotuloData(d)} <span className="font-normal text-slate-500">· {minutos} min{questoes ? ` · ${questoes} questões` : ""}</span>
             </h3>
-            <ul className="flex flex-col gap-2">{lista.map((a) => <ItemAtividade key={a.id} a={a} />)}</ul>
+            <ul className="flex flex-col gap-2">{lista.map((a) => <ItemAtividade key={a.id} a={a} concursoId={concursoId} />)}</ul>
           </div>
         );
       })}
@@ -181,25 +192,25 @@ export default async function PaginaPlano({ params }: PageProps<"/concursos/[id]
 
           <div className="rounded-2xl border border-indigo-200 bg-white p-5">
             <h2 className="mb-3 text-lg font-semibold text-slate-900">O que estudar hoje</h2>
-            {deHoje.length ? <ListaDias atividades={deHoje} /> : <p className="text-sm text-slate-600">Nada programado para hoje.</p>}
-            <p className="mt-3 text-xs text-slate-500">As questões das baterias serão aplicadas dentro do sistema na próxima etapa (banco de questões e professor). Por enquanto, marque a atividade quando fizer.</p>
+            {deHoje.length ? <ListaDias concursoId={id} atividades={deHoje} /> : <p className="text-sm text-slate-600">Nada programado para hoje.</p>}
+            <p className="mt-3 text-xs text-slate-500">Clique em “Começar” para fazer a bateria de 10 questões no sistema. Revisões e descanso você marca à mão.</p>
           </div>
 
           {atrasadas.length > 0 && (
             <div className="rounded-2xl border border-amber-200 bg-white p-5">
               <h2 className="mb-1 text-lg font-semibold text-slate-900">Atividades passadas sem marcação ({atrasadas.length})</h2>
               <p className="mb-3 text-sm text-slate-600">Sem problema: marque o que fez e recalcule o plano para redistribuir o restante.</p>
-              <ListaDias atividades={atrasadas} />
+              <ListaDias concursoId={id} atividades={atrasadas} />
             </div>
           )}
 
           <div className="rounded-2xl border border-slate-200 bg-white p-5">
             <h2 className="mb-3 text-lg font-semibold text-slate-900">Próximos 14 dias</h2>
-            {proximas.length ? <ListaDias atividades={proximas} /> : <p className="text-sm text-slate-600">Nada programado.</p>}
+            {proximas.length ? <ListaDias concursoId={id} atividades={proximas} /> : <p className="text-sm text-slate-600">Nada programado.</p>}
             {depois.length > 0 && (
               <details className="mt-4">
                 <summary className="cursor-pointer text-sm font-medium text-indigo-700">Ver o restante do plano ({depois.length} atividades)</summary>
-                <div className="mt-3"><ListaDias atividades={depois} /></div>
+                <div className="mt-3"><ListaDias concursoId={id} atividades={depois} /></div>
               </details>
             )}
           </div>
