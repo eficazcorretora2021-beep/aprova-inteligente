@@ -43,6 +43,28 @@ export function criarIaSimulada(): ProvedorIA {
           por_que_errada: "[SIMULADO] Por que a resposta escolhida está errada.",
           por_que_correta: "[SIMULADO] Por que o gabarito está certo.",
         };
+      } else if ("conceito_central" in props) {
+        dados = {
+          titulo: "[SIMULADO] Mapa mental",
+          conceito_central: "[SIMULADO] Conceito central",
+          ramos: [
+            { titulo: "Regras", tipo: "regra", itens: ["[SIMULADO] Regra 1", "[SIMULADO] Regra 2"] },
+            { titulo: "Exceções", tipo: "excecao", itens: ["[SIMULADO] Exceção"] },
+            { titulo: "Exemplos", tipo: "exemplo", itens: ["[SIMULADO] Exemplo"] },
+            { titulo: "Erros comuns", tipo: "erro_comum", itens: ["[SIMULADO] Erro que você cometeu"] },
+          ],
+          relacoes: [{ de: "Regras", para: "Exceções", descricao: "[SIMULADO] a exceção quebra a regra" }],
+        };
+      } else if ("falas" in props) {
+        dados = {
+          titulo: "[SIMULADO] Áudio de reforço",
+          falas: [
+            { quem: "professor", texto: "[SIMULADO] Hoje vamos revisar este assunto." },
+            { quem: "aluno", texto: "[SIMULADO] Professor, eu sempre erro essa parte." },
+            { quem: "professor", texto: "[SIMULADO] Vamos resolver juntos, passo a passo." },
+            { quem: "aluno", texto: "[SIMULADO] Agora entendi!" },
+          ],
+        };
       } else {
         dados = {
           titulo: "[SIMULADO] Material de estudo",

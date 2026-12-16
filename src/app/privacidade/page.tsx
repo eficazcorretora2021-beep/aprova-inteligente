@@ -19,6 +19,13 @@ export default function Privacidade() {
       <p className="mt-2">
         Professor com IA: usamos o Google Gemini. Enviamos apenas o conteúdo de estudo (disciplina, assunto, banca, nível, o texto da questão e a alternativa que você marcou quando pede uma explicação). No plano gratuito do Google, esse conteúdo pode ser usado pelo Google para melhorar os produtos dele; por isso nenhum dado pessoal é enviado.
       </p>
+      <p className="mt-2">
+        Áudio com duas vozes: o roteiro (só conteúdo de estudo) é enviado ao serviço de voz do Google Gemini, sem guardar a conversa no Google. O arquivo de áudio fica guardado na sua conta e só você acessa.
+      </p>
+      <p className="mt-2">
+        Aulas do YouTube: este aplicativo usa os Serviços de API do YouTube. Para pesquisar aulas enviamos ao YouTube apenas o nome do assunto e da disciplina. Guardamos o identificador, título, canal, duração e data dos vídeos recomendados, conferidos ou apagados a cada 30 dias, além do que você marca (aula assistida e avaliação). Ao abrir o player de um vídeo dentro do aplicativo, o YouTube recebe dados do seu navegador. Veja a{" "}
+        <a className="underline" href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Política de Privacidade do Google</a>.
+      </p>
       <p className="mt-2">Busca de provas na internet: enviamos ao serviço de busca apenas o cargo, o órgão e a banca do concurso. Os resultados aparecem só na sua tela e não são guardados.</p>
       <h2 className="mt-4 font-semibold">Seus direitos</h2>
       <p>Você pode consultar, corrigir e excluir seus dados. A exclusão da conta apaga definitivamente todos os seus registros.</p>

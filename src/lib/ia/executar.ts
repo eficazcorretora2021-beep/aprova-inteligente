@@ -11,6 +11,20 @@ export type ResultadoIA<T> =
 
 export const MENSAGEM_SEM_IA = "O professor com IA ainda não está configurado (falta a chave do serviço de IA).";
 
+type Admin = ReturnType<typeof criarClienteAdmin>;
+
+/** Mensagem de limite quando a pessoa já fez o máximo de pedidos novos à IA em 24 h (cache não conta). */
+export async function limiteIA(admin: Admin, userId: string): Promise<string | null> {
+  const desde = new Date(Date.now() - 86_400_000).toISOString();
+  const [{ count }, { data: limite }] = await Promise.all([
+    admin.from("uso_ia").select("id", { count: "exact", head: true }).eq("user_id", userId)
+      .not("operacao", "in", "(busca_web,busca_youtube)").eq("reaproveitado_cache", false).gte("created_at", desde),
+    admin.from("limites_uso").select("max_chamadas_dia").eq("user_id", userId).maybeSingle(),
+  ]);
+  const max = Math.min(LIMITE_IA_DIA, limite?.max_chamadas_dia ?? Infinity);
+  return (count ?? 0) >= max ? `Você atingiu o limite de ${max} pedidos ao professor com IA nas últimas 24 horas. Tente amanhã.` : null;
+}
+
 /**
  * Executa um pedido à IA com: cache por hash (não gera o mesmo conteúdo de novo),
  * limite diário por pessoa, registro de consumo e validação da resposta.
@@ -44,14 +58,8 @@ export async function executarIA<T>(p: {
     }
   }
 
-  const desde = new Date(Date.now() - 86_400_000).toISOString();
-  const [{ count }, { data: limite }] = await Promise.all([
-    admin.from("uso_ia").select("id", { count: "exact", head: true }).eq("user_id", p.userId).neq("operacao", "busca_web").eq("reaproveitado_cache", false).gte("created_at", desde),
-    admin.from("limites_uso").select("max_chamadas_dia").eq("user_id", p.userId).maybeSingle(),
-  ]);
-  const max = Math.min(LIMITE_IA_DIA, limite?.max_chamadas_dia ?? Infinity);
-  if ((count ?? 0) >= max)
-    return { ok: false, motivo: "limite", mensagem: `Você atingiu o limite de ${max} pedidos ao professor com IA nas últimas 24 horas. Tente amanhã.` };
+  const lim = await limiteIA(admin, p.userId);
+  if (lim) return { ok: false, motivo: "limite", mensagem: lim };
 
   const inicio = Date.now();
   try {

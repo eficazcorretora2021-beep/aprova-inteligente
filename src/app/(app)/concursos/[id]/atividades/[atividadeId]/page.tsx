@@ -88,6 +88,9 @@ export default async function PaginaAtividade({ params }: PageProps<"/concursos/
     const { data: orig } = await supabase.from("respostas").select("correta, tempo_segundos").eq("atividade_id", a.origem_atividade_id);
     if (orig?.length) antes = resumirBateria(orig);
   }
+  // Bateria depois de uma aula do YouTube: compara com o desempenho registrado na recomendação
+  const { data: recAula } = await supabase.from("aulas_recomendadas").select("percentual_antes").eq("atividade_questoes_id", atividadeId).maybeSingle();
+  const antesAula = recAula?.percentual_antes === null || recAula?.percentual_antes === undefined ? null : Number(recAula.percentual_antes);
 
   const iaDisponivel = obterProvedorIA() !== null;
   const concluida = a.status === "concluida";
@@ -202,6 +205,17 @@ export default async function PaginaAtividade({ params }: PageProps<"/concursos/
                 Antes da recuperação: {antes.acertos} de {antes.respondidas} ({antes.percentual}%). Agora: {resumo.acertos} de {resumo.respondidas} ({resumo.percentual}%).
                 {(resumo.percentual ?? 0) > (antes.percentual ?? 0) ? " Você melhorou!" : " Continue revisando este assunto; ele voltará nas próximas revisões."}
               </Aviso>
+            )}
+            {!antes && antesAula !== null && (
+              <Aviso tipo={(resumo.percentual ?? 0) > antesAula ? "sucesso" : "info"}>
+                Antes da aula: {antesAula}% de acertos neste assunto. Depois da aula: {resumo.percentual}%.
+                {(resumo.percentual ?? 0) > antesAula ? " Você melhorou!" : " Continue praticando; o assunto volta nas revisões."}
+              </Aviso>
+            )}
+            {(resumo.percentual ?? 100) < 75 && (
+              <Link href={`/concursos/${id}/reforco/${a.assunto_id}`} className="self-start text-sm font-medium text-indigo-700 underline">
+                Reforço deste assunto: aulas gratuitas, mapa mental e áudio
+              </Link>
             )}
             {a.tipo === "estudo" && precisaRecuperacao(resumo) && (
               <div className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50/50 p-4">

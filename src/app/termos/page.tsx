@@ -12,6 +12,11 @@ export default function Termos() {
         <li>O Aprova Inteligente é uma ferramenta de apoio aos estudos. Não garante aprovação nem domínio integral do edital.</li>
         <li>Questões são identificadas como oficiais, adaptadas ou inéditas geradas por inteligência artificial. Questões inéditas não foram aplicadas em provas.</li>
         <li>Recomendações de aulas apontam conteúdo gratuito de terceiros; o Aprova Inteligente não é responsável por esse conteúdo.</li>
+        <li>
+          As aulas recomendadas vêm do YouTube, por meio dos Serviços de API do YouTube. Ao usar essa função, você concorda em seguir os{" "}
+          <a className="underline" href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">Termos de Serviço do YouTube</a>.
+        </li>
+        <li>Mapas mentais e áudios são gerados por inteligência artificial e podem conter erros.</li>
         <li>A conta é pessoal e intransferível. Você é responsável por manter sua senha em sigilo.</li>
         <li>Recursos que usam inteligência artificial podem ter limites de uso por período para controle de custos.</li>
         <li>Você pode excluir sua conta a qualquer momento em &quot;Minha conta&quot;.</li>

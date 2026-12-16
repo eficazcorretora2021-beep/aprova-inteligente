@@ -15,6 +15,7 @@ const TIPO: Record<string, string> = {
   estudo: "Estudo",
   recuperacao: "Reforço",
   revisao: "Revisão",
+  reforco_aula: "Aula de reforço",
   revisao_leve: "Revisão leve",
   descanso: "Descanso",
 };
@@ -32,7 +33,7 @@ const rotuloData = (d: string) => `${DIA_SEMANA[new Date(`${d}T00:00:00Z`).getUT
 
 type Atividade = {
   id: string; data: string; ordem: number; tipo: string; status: string; objetivo: string | null; tempo_sugerido_min: number | null;
-  qtd_questoes: number; proxima_revisao: string | null; assuntos: { nome: string; disciplinas: { nome: string } } | null;
+  qtd_questoes: number; proxima_revisao: string | null; assunto_id: string | null; assuntos: { nome: string; disciplinas: { nome: string } } | null;
 };
 
 function ItemAtividade({ a, concursoId }: { a: Atividade; concursoId: string }) {
@@ -59,6 +60,11 @@ function ItemAtividade({ a, concursoId }: { a: Atividade; concursoId: string }) 
             className="rounded-md bg-indigo-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-800"
           >
             {a.status === "concluida" ? "Ver resultado" : "Começar"}
+          </Link>
+        )}
+        {a.tipo === "reforco_aula" && a.assunto_id && (
+          <Link href={`/concursos/${concursoId}/reforco/${a.assunto_id}`} aria-label={`Abrir a aula: ${titulo}`} className="rounded-md bg-indigo-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-800">
+            Abrir a aula
           </Link>
         )}
         <StatusAtividade id={a.id} status={a.status} rotulo={titulo} />
@@ -103,7 +109,7 @@ export default async function PaginaPlano({ params }: PageProps<"/concursos/[id]
   const { data: ativs } = plano
     ? await supabase
         .from("atividades")
-        .select("id, data, ordem, tipo, status, objetivo, tempo_sugerido_min, qtd_questoes, proxima_revisao, assuntos(nome, disciplinas(nome))")
+        .select("id, data, ordem, tipo, status, objetivo, tempo_sugerido_min, qtd_questoes, proxima_revisao, assunto_id, assuntos(nome, disciplinas(nome))")
         .eq("plano_id", plano.id)
         .order("data")
         .order("ordem")

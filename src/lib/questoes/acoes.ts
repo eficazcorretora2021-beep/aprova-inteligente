@@ -202,6 +202,8 @@ export async function finalizarBateria(atividadeId: string): Promise<Resultado> 
   revalidatePath(`/concursos/${ctx.concurso.id}/atividades/${atividadeId}`);
   revalidatePath(`/concursos/${ctx.concurso.id}/plano`);
   const resumo = resumirBateria(resp);
+  // Bateria feita depois de uma aula do YouTube: registra o desempenho posterior
+  await supabase.from("aulas_recomendadas").update({ percentual_depois: resumo.percentual }).eq("atividade_questoes_id", atividadeId);
   return { ok: true, mensagem: `Bateria finalizada: ${resumo.acertos} de ${resumo.respondidas}.${precisaRecuperacao(resumo) ? " Recomendamos a recuperação deste assunto." : ""}` };
 }
 
