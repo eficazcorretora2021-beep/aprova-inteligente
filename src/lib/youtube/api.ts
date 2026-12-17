@@ -44,7 +44,7 @@ export function criarYoutube(chave: string, fetcher: typeof fetch = fetch, esper
         throw new YoutubeIndisponivel("A cota gratuita diária do YouTube acabou. Tente amanhã.", true);
       if (r.status === 400 || r.status === 401 || r.status === 403)
         throw new YoutubeIndisponivel(
-          `A chave do YouTube foi recusada (${corpo.match(/"reason":\s*"([A-Za-z_]+)"/)?.[1] ?? r.status}). Verifique a configuração.`,
+          `A chave do YouTube foi recusada (${r.status} ${corpo.match(/"reason":\s*"([A-Z_]{4,})"/)?.[1] ?? ""}: ${(corpo.match(/"message":\s*"([^"]{0,160})/)?.[1] ?? "").trim()}). Verifique a configuração.`,
           false,
         );
       if (r.status >= 500 || r.status === 429) {
