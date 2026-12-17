@@ -254,7 +254,12 @@ export function gerarPlano(e: EntradaPlano): ResultadoPlano {
     livre -= escolhidos.length * cfg.minutosEstudo;
 
     // 3) Sobrou tempo: mais revisões vencidas
-    const extras = vencidas.slice(hojeRevisa.length, hojeRevisa.length + Math.max(0, Math.floor(livre / cfg.minutosRevisao)));
+    // (um assunto que já tem bateria hoje não recebe também revisão no mesmo dia)
+    const comBateria = new Set(escolhidos.map((x) => x.a.id));
+    const extras = vencidas
+      .slice(hojeRevisa.length)
+      .filter(([id]) => !comBateria.has(id))
+      .slice(0, Math.max(0, Math.floor(livre / cfg.minutosRevisao)));
     for (const [assuntoId, r] of [...hojeRevisa, ...extras]) {
       atividades.push({
         data, ordem: ordem++, tipo: "revisao", fase, assuntoId,

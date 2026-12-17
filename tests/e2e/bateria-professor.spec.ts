@@ -96,6 +96,34 @@ test.describe("baterias de questões e professor", () => {
     expect(desemp!.reduce((t, d) => t + d.total_respondidas, 0)).toBe(20);
   });
 
+  test("abandona a bateria no meio e retoma depois, sem perder respostas", async ({ page, context }, info) => {
+    test.skip(info.project.name !== "desktop");
+    test.setTimeout(120_000);
+    const concursoId = await concursoComConteudo(usuario.id, { data_prova: daquiA(60) });
+    await assuntosNovos(usuario.id);
+    await entrar(page, usuario.email, usuario.senha);
+    await abrirPrimeiraAtividade(page, concursoId);
+    const endereco = page.url();
+    await page.getByRole("button", { name: "Começar a bateria de 10 questões" }).click();
+    for (let i = 1; i <= 3; i++) {
+      await expect(page.getByText(`Questão ${i} de 10`)).toBeVisible();
+      await page.locator('input[name="resposta"]').first().check();
+      await page.getByRole("button", { name: "Responder" }).click();
+      await expect(page.getByText(/Você acertou!|Você errou\./)).toBeVisible();
+      await page.getByRole("button", { name: "Próxima questão" }).click();
+    }
+    // Sai do sistema no meio da bateria e volta outro dia (nova sessão)
+    await context.clearCookies();
+    await entrar(page, usuario.email, usuario.senha);
+    await page.goto(endereco);
+    await expect(page.getByText("Questão 4 de 10")).toBeVisible();
+    const { data: resp } = await admin.from("respostas").select("id").eq("user_id", usuario.id);
+    expect(resp).toHaveLength(3);
+    // A atividade não foi marcada como perdida nem penalizada
+    const { data: ativ } = await admin.from("atividades").select("status").eq("id", endereco.split("/").at(-1)!).single();
+    expect(ativ!.status).not.toBe("nao_realizada");
+  });
+
   test("sem IA disponível: aviso claro e nada inventado", async ({ page }, info) => {
     test.skip(info.project.name !== "desktop");
     const concursoId = await concursoComConteudo(usuario.id, { data_prova: daquiA(60) });

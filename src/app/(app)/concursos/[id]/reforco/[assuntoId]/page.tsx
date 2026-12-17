@@ -45,7 +45,8 @@ export default async function PaginaReforcoAssunto({ params }: PageProps<"/concu
       .from("aulas_recomendadas")
       .select("id, status, motivo, nivel, assistida_em, avaliacao_utilidade, percentual_antes, percentual_depois, atividade_aula_id, atividade_questoes_id, created_at, aulas(id, youtube_video_id, titulo, canal_nome, canal_id, duracao_segundos, publicado_em, url, incorporavel, disponivel, verificado_em)")
       .eq("assunto_id", assuntoId)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .order("id"); // desempate estável: a lista não muda de ordem depois de uma ação
   let { data: recs } = await selecionarRecs();
   // Dados do YouTube com mais de 30 dias: atualiza ou apaga antes de mostrar
   const vencidas = (recs ?? []).map((r) => r.aulas as unknown as Aula).filter((a) => a.titulo && dadosVencidos(a.verificado_em));

@@ -220,3 +220,23 @@ describe("priorização e reforço", () => {
     expect(p.atividades[0].data >= somarDias(HOJE, 10)).toBe(true);
   });
 });
+
+describe("todas as combinações (comando mestre, seção 29: verificar em todos os cenários)", () => {
+  // Gerador determinístico para repetir sempre os mesmos casos
+  let semente = 20261217;
+  const aleatorio = () => ((semente = (semente * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+
+  it("300 combinações de prazo, horas e dias: 2 últimos dias leves, 10 questões por assunto e carga possível", () => {
+    const horas = [0.5, 1, 1.5, 2, 3, 4, 6, 8];
+    for (let i = 0; i < 300; i++) {
+      const dias = 1 + Math.floor(aleatorio() * 200);
+      const semana = [0, 1, 2, 3, 4, 5, 6].filter(() => aleatorio() < 0.7);
+      const e = entrada(dias, {
+        horasPorDia: horas[Math.floor(aleatorio() * horas.length)],
+        diasSemana: semana.length ? semana : [3],
+        assuntos: ASSUNTOS.slice(0, 1 + Math.floor(aleatorio() * ASSUNTOS.length)),
+      });
+      conferirRegras(gerarPlano(e), e);
+    }
+  });
+});
