@@ -27,7 +27,8 @@ export function extrairAudio(d: RespostaInteracao): { dados: string; mime: strin
 
 /**
  * Gemini TTS com duas vozes (Interactions API, modelo TTS do plano gratuito).
- * store=false: a conversa não fica guardada no Google. WAV 16 kHz para ocupar menos espaço.
+ * store=false: a conversa não fica guardada no Google. O serviço devolve WAV 24 kHz (o pedido de outro
+ * formato é recusado com erro 400); aqui ele é convertido para 16 kHz para ocupar menos espaço.
  */
 export function criarGeminiVoz(chave: string, modelo: string, fetcher: typeof fetch = fetch, esperar = espera): ProvedorVoz {
   return {
@@ -47,7 +48,7 @@ export function criarGeminiVoz(chave: string, modelo: string, fetcher: typeof fe
             })),
           },
         ],
-        response_format: { type: "audio", mime_type: "audio/wav", sample_rate: 16000 },
+        response_format: { type: "audio" },
         generation_config: {
           speech_config: { speakers: [{ speaker: ROTULO.professor, voice: VOZES.professor }, { speaker: ROTULO.aluno, voice: VOZES.aluno }] },
         },
@@ -88,8 +89,9 @@ export function criarGeminiVoz(chave: string, modelo: string, fetcher: typeof fe
         const d = (await r.json()) as RespostaInteracao;
         const a = extrairAudio(d);
         if (!a) throw new IaIndisponivel("O serviço de voz não devolveu áudio.", false);
+        const bruto = Uint8Array.from(Buffer.from(a.dados, "base64"));
         return {
-          audio: Uint8Array.from(Buffer.from(a.dados, "base64")),
+          audio: reamostrarWav(bruto, 16000) ?? bruto,
           mime: a.mime.startsWith("audio/wav") ? "audio/wav" : a.mime,
           tokensEntrada: d.usage?.total_input_tokens ?? null,
           tokensSaida: d.usage?.total_output_tokens ?? null,
@@ -98,6 +100,45 @@ export function criarGeminiVoz(chave: string, modelo: string, fetcher: typeof fe
       throw ultimo ?? new IaIndisponivel("Falha no serviço de voz.", true);
     },
   };
+}
+
+/**
+ * Converte um WAV PCM 16 bits mono para outra taxa (interpolação linear).
+ * Devolve null se o arquivo não for desse tipo (aí o original é guardado como veio).
+ */
+export function reamostrarWav(bytes: Uint8Array, taxaNova: number): Uint8Array | null {
+  const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (b.length < 44 || b.toString("ascii", 0, 4) !== "RIFF" || b.toString("ascii", 8, 12) !== "WAVE") return null;
+  let pos = 12;
+  let fmt: { canais: number; taxa: number; bits: number; formato: number } | null = null;
+  while (pos + 8 <= b.length) {
+    const id = b.toString("ascii", pos, pos + 4);
+    const tam = b.readUInt32LE(pos + 4);
+    if (id === "fmt ") fmt = { formato: b.readUInt16LE(pos + 8), canais: b.readUInt16LE(pos + 10), taxa: b.readUInt32LE(pos + 12), bits: b.readUInt16LE(pos + 22) };
+    if (id === "data") {
+      if (!fmt || fmt.formato !== 1 || fmt.canais !== 1 || fmt.bits !== 16) return null;
+      if (fmt.taxa === taxaNova) return bytes;
+      const n = Math.floor(Math.min(tam, b.length - pos - 8) / 2);
+      const inicio = pos + 8;
+      const m = Math.floor((n * taxaNova) / fmt.taxa);
+      const out = Buffer.alloc(44 + m * 2);
+      out.write("RIFF", 0); out.writeUInt32LE(36 + m * 2, 4); out.write("WAVE", 8); out.write("fmt ", 12);
+      out.writeUInt32LE(16, 16); out.writeUInt16LE(1, 20); out.writeUInt16LE(1, 22); out.writeUInt32LE(taxaNova, 24);
+      out.writeUInt32LE(taxaNova * 2, 28); out.writeUInt16LE(2, 32); out.writeUInt16LE(16, 34); out.write("data", 36); out.writeUInt32LE(m * 2, 40);
+      const passo = fmt.taxa / taxaNova;
+      for (let i = 0; i < m; i++) {
+        const x = i * passo;
+        const j = Math.floor(x);
+        const f = x - j;
+        const a = b.readInt16LE(inicio + j * 2);
+        const c = j + 1 < n ? b.readInt16LE(inicio + (j + 1) * 2) : a;
+        out.writeInt16LE(Math.round(a + (c - a) * f), 44 + i * 2);
+      }
+      return new Uint8Array(out);
+    }
+    pos += 8 + tam + (tam % 2);
+  }
+  return null;
 }
 
 /** WAV PCM 16 bits mono de silêncio (usado só pela voz simulada dos testes). */

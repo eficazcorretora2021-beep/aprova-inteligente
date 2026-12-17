@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { criarYoutube, duracaoEmSegundos } from "@/lib/youtube/api";
 import { YoutubeIndisponivel, type VideoYoutube } from "@/lib/youtube/tipos";
 import { consultaYoutube, dadosVencidos, escolherAulas, motivoRecomendacao, nivelDoTitulo } from "@/lib/youtube/recomendar";
-import { criarGeminiVoz, duracaoWav, extrairAudio, wavSilencio } from "@/lib/ia/voz";
+import { criarGeminiVoz, duracaoWav, extrairAudio, reamostrarWav, wavSilencio } from "@/lib/ia/voz";
 import { IaIndisponivel } from "@/lib/ia/tipos";
 import { criarIaSimulada } from "@/lib/ia/simulado";
 import { pedidoMapaMental, pedidoRoteiroAudio, validarMapaMental, validarRoteiro, MAX_CARACTERES_ROTEIRO } from "@/lib/ia/prompts-reforco";
@@ -138,7 +138,7 @@ describe("mapa mental e roteiro do áudio", () => {
 describe("voz com duas pessoas (Gemini TTS, fetch simulado)", () => {
   const falas = [{ quem: "professor" as const, texto: "Olá" }, { quem: "aluno" as const, texto: "Oi, professor" }];
   it("pede duas vozes, sem guardar a conversa, e extrai o WAV", async () => {
-    const wav = wavSilencio(2);
+    const wav = wavSilencio(2, 24000); // o serviço devolve 24 kHz
     const fetcher = vi.fn(async () =>
       json(200, { steps: [{ type: "user_input", content: [] }, { type: "model_output", content: [{ type: "audio", mime_type: "audio/wav", data: Buffer.from(wav).toString("base64") }] }] }),
     );
@@ -150,6 +150,11 @@ describe("voz com duas pessoas (Gemini TTS, fetch simulado)", () => {
     expect((init.headers as Record<string, string>)["x-goog-api-key"]).toBe("CHAVE");
     const corpo = JSON.parse(String(init.body));
     expect(corpo.store).toBe(false);
+    // Pedir outro formato (mime_type/sample_rate) faz o serviço recusar com 400
+    expect(corpo.response_format).toEqual({ type: "audio" });
+    // ...e o áudio é convertido para 16 kHz aqui
+    expect(Buffer.from(r.audio).readUInt32LE(24)).toBe(16000);
+    expect(r.audio.length).toBe(44 + 2 * 16000 * 2);
     expect(corpo.generation_config.speech_config.speakers).toHaveLength(2);
     expect(corpo.input[0].content.map((c: { annotations: { speaker: string }[] }) => c.annotations[0].speaker)).toEqual(["Professor", "Aluno"]);
   });
@@ -160,6 +165,17 @@ describe("voz com duas pessoas (Gemini TTS, fetch simulado)", () => {
     await expect(criarGeminiVoz("k", "m", f404 as unknown as typeof fetch, async () => {}).gerarDialogo(falas)).rejects.toThrow(/GEMINI_TTS_MODEL/);
     expect(extrairAudio({})).toBeNull();
     expect(duracaoWav(new Uint8Array(10))).toBeNull();
+  });
+  it("reamostra mantendo a forma da onda", () => {
+    const n = 2400;
+    const b = Buffer.from(wavSilencio(n / 24000, 24000));
+    for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(10000 * Math.sin((2 * Math.PI * 440 * i) / 24000)), 44 + i * 2);
+    const r = Buffer.from(reamostrarWav(new Uint8Array(b), 16000)!);
+    expect(r.readUInt32LE(24)).toBe(16000);
+    const m = (r.length - 44) / 2;
+    expect(m).toBe(1600);
+    for (const i of [10, 333, 1000]) expect(Math.abs(r.readInt16LE(44 + i * 2) - 10000 * Math.sin((2 * Math.PI * 440 * i) / 16000))).toBeLessThan(400);
+    expect(reamostrarWav(new Uint8Array(10), 16000)).toBeNull();
   });
 });
 
