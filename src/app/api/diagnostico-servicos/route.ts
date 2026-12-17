@@ -19,7 +19,7 @@ export async function GET(req: Request) {
   const yt = obterProvedorYoutube();
   // Só o formato da chave (começo e tamanho), nunca o valor
   const t = process.env.TAVILY_API_KEY ?? "";
-  const formato = { comeca: t.trim().slice(0, 5), tamanho: t.length, tamanhoSemEspacos: t.trim().length, temEspacoInterno: /\s/.test(t.trim()) };
+  const formato = { comeca: t.trim().slice(0, 5), tamanho: t.length, tamanhoSemEspacos: t.trim().length, temEspacoInterno: /\s/.test(t.trim()), contemTvly: t.includes("tvly-") };
   return NextResponse.json({
     formatoTavily: formato,
     busca: busca ? { provedor: busca.nome, ...(await testar(() => busca.buscar("prova UFPE assistente em administração FADE", 3))) } : "sem chave",
