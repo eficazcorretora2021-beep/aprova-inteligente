@@ -37,8 +37,10 @@ export function criarTavily(chave: string, fetcher: typeof fetch = fetch, espera
           ultimoErro = new BuscaIndisponivel("O serviço de busca não respondeu.", true);
           continue;
         }
-        if (resp.status === 401 || resp.status === 403)
-          throw new BuscaIndisponivel("A chave do serviço de busca foi recusada. Verifique a configuração.", false);
+        if (resp.status === 401 || resp.status === 403) {
+          const txt = (await resp.text().catch(() => "")).replace(/tvly-[\w-]+/g, "tvly-…").slice(0, 120);
+          throw new BuscaIndisponivel(`A chave do serviço de busca foi recusada (${resp.status}: ${txt || "sem detalhe"}). Verifique a configuração.`, false);
+        }
         if (resp.status === 432 || resp.status === 433)
           throw new BuscaIndisponivel("A cota gratuita de pesquisas do mês acabou. Ela renova no próximo mês; até lá, adicione provas pelo PDF.", false);
         if (resp.status === 429 || resp.status >= 500) {
