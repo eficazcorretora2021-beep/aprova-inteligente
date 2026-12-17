@@ -114,6 +114,18 @@ describe("edital C: duas datas possíveis", () => {
 });
 
 describe("casos-limite", () => {
+  it("disciplina repetida cujo primeiro bloco não rende assuntos não quebra a leitura", () => {
+    // Caso real (edital UFPE): o título aparece antes com um trecho que não vira assunto (ex.: num quadro) e depois com o conteúdo.
+    const texto = ler("edital-b.txt").replace(
+      "CONHECIMENTOS BÁSICOS\nLÍNGUA PORTUGUESA\n",
+      `CONHECIMENTOS BÁSICOS\nRACIOCÍNIO LÓGICO\n${"texto corrido sem itens ".repeat(40)}\nLÍNGUA PORTUGUESA\n`,
+    );
+    const r = interpretarEdital(texto);
+    const rl = r.disciplinas.filter((d) => d.nome === "Raciocínio Lógico");
+    expect(rl).toHaveLength(1);
+    expect(rl[0].assuntos.length).toBeGreaterThan(0);
+  });
+
   it("texto sem conteúdo programático", () => {
     const r = interpretarEdital("Edital qualquer sem a seção esperada.");
     expect(r.conteudoEncontrado).toBe(false);

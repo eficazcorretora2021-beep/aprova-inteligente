@@ -147,16 +147,17 @@ export function extrairConteudoProgramatico(texto: string): ResultadoConteudo {
   for (const bloco of blocosDeDisciplinas(secao)) {
     const nome = capitalizarTitulo(limparItem(bloco.titulo));
     const k = chave(nome);
+    const assuntos = separarAssuntos(bloco.corpo);
+    if (!assuntos.length) continue;
     if (vistas.has(k)) {
       // Mesma disciplina repetida (ex.: dois cargos): junta os assuntos
       const existente = disciplinas.find((d) => chave(d.nome) === k)!;
-      for (const a of separarAssuntos(bloco.corpo))
+      for (const a of assuntos)
         if (!existente.assuntos.some((x) => chave(x.nome) === chave(a.nome))) existente.assuntos.push(a);
       continue;
     }
+    // Só conta como vista quando entrou na lista; assim o "find" acima sempre encontra.
     vistas.add(k);
-    const assuntos = separarAssuntos(bloco.corpo);
-    if (!assuntos.length) continue;
     disciplinas.push({ nome, assuntos, ...quadroDeProvas(texto, secao, bloco.titulo) });
   }
 

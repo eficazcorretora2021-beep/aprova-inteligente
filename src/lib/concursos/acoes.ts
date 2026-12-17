@@ -134,7 +134,20 @@ export async function processarEdital(concursoId: string, sha: string, nomeArqui
     return { ok: false, mensagem: leitura.erro };
   }
 
-  const interpretacao = interpretarEdital(leitura.texto);
+  let interpretacao: ReturnType<typeof interpretarEdital>;
+  try {
+    interpretacao = interpretarEdital(leitura.texto);
+  } catch (e) {
+    console.error("interpretarEdital falhou", e);
+    await supabase
+      .from("editais")
+      .update({ status_extracao: "falhou", erro_extracao: "Falha na leitura automática do conteúdo.", paginas: leitura.paginas })
+      .eq("id", edital.id);
+    return {
+      ok: false,
+      mensagem: "O PDF foi recebido, mas não conseguimos ler o conteúdo automaticamente. Cadastre as disciplinas manualmente.",
+    };
+  }
   await supabase
     .from("editais")
     .update({
