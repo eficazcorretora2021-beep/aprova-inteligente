@@ -28,7 +28,7 @@ export default function Privacidade() {
       </p>
       <p className="mt-2">Busca de provas na internet: enviamos ao serviço de busca apenas o cargo, o órgão e a banca do concurso. Os resultados aparecem só na sua tela e não são guardados.</p>
       <h2 className="mt-4 font-semibold">Seus direitos</h2>
-      <p>Você pode consultar, corrigir e excluir seus dados. A exclusão da conta apaga definitivamente todos os seus registros.</p>
+      <p>Você pode consultar, corrigir, baixar uma cópia (em Minha conta, “Baixar meus dados”) e excluir seus dados. A exclusão da conta apaga definitivamente todos os seus registros e arquivos (editais, provas e áudios).</p>
       <Link href="/" className="mt-6 inline-block text-indigo-700 underline">Voltar</Link>
     </main>
   );

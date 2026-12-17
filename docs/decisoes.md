@@ -94,3 +94,21 @@ O painel (`/painel`) mostra um concurso por vez: o escolhido pela pessoa ou, por
 
 ## ADR-031 — Navegação única nas telas do concurso
 Um layout em `/concursos/[id]` mostra as seções do concurso (visão geral, plano, simulados, relatórios, reforço, diagnóstico, provas, análise e conteúdo) em todas as telas, com a seção atual destacada (`aria-current`). No celular a barra rola na horizontal sem criar rolagem lateral na página. O mesmo layout confere se o concurso é da pessoa (RLS) e responde 404 antes de qualquer tela, inclusive para endereços inválidos.
+
+## ADR-032 — Banco fechado para visitantes e índices de chaves estrangeiras (Etapa 10)
+O papel `anon` (visitante sem login) perdeu todos os privilégios nas tabelas e sequências públicas, inclusive para tabelas futuras; o RLS já bloqueava, agora há duas barreiras. Funções internas de gatilho (`questao_prova_mesmo_dono`, `criar_perfil_novo_usuario`) não podem ser chamadas pela API. Todas as 31 chaves estrangeiras sem índice ganharam um, além de índices para as consultas mais usadas (atividades por plano e data, simulados por concurso, uso de IA por data, cache expirado). Um teste de integração lê o catálogo do Postgres e falha se surgir tabela sem RLS forçado, função privilegiada sem `search_path`, privilégio para visitante, chave estrangeira sem índice, bucket público ou data padrão em UTC.
+
+## ADR-033 — LGPD: baixar meus dados e exclusão completa
+"Baixar meus dados" (`/conta/exportar`) gera um JSON com todas as tabelas que têm dono, lidas com a sessão da própria pessoa (RLS), mais a lista dos arquivos dela; a exportação fica no registro de operações. Um teste garante que toda tabela com `user_id`/`owner_user_id` entra na exportação. A exclusão de conta agora apaga os arquivos em todas as subpastas dos três buckets (editais, provas e áudios); antes só a primeira pasta de dois buckets era vista. Se os arquivos não puderem ser apagados, a conta não é excluída e a pessoa é avisada.
+
+## ADR-034 — Painel de consumo e limite de custo
+`/conta/consumo` mostra, para a própria pessoa, os últimos 30 dias de uso: pedidos, novos e reaproveitados (cache), erros, tokens, tempo médio e custo por operação e por modelo, além do uso das últimas 24 h contra cada limite (IA, YouTube, pesquisa de provas). O custo aparece só quando o provedor informou dados; caso contrário a tela diz "não informado pelo provedor". O limite mensal de custo de `limites_uso` (padrão US$ 2,00) passou a ser aplicado antes de cada pedido novo à IA; no plano gratuito o custo é zero e o limite não interfere.
+
+## ADR-035 — Limpeza do cache de IA
+Ao gravar um conteúdo novo no cache de IA, as entradas vencidas são apagadas (índice parcial em `expira_em`), sem tarefa agendada. Conteúdo sem validade continua reaproveitado.
+
+## ADR-036 — Cabeçalhos de segurança
+Além dos cabeçalhos existentes, o site envia Content-Security-Policy (só o próprio site, o Supabase para dados, envios e links assinados, miniaturas `i.ytimg.com` e o player `youtube-nocookie.com`; sem plugins, sem ser embutido em outros sites) e HSTS de 2 anos. `unsafe-inline` em scripts é necessário para o Next.js sem nonce (que obrigaria renderização dinâmica de todas as páginas); `unsafe-eval` só no modo de desenvolvimento.
+
+## ADR-037 — "Hoje" no fuso de Brasília também no banco
+O padrão de `concursos.data_inicio` usava `current_date` (UTC), que depois das 21 h de Brasília já é o dia seguinte; agora usa `America/Sao_Paulo`. O formulário sempre envia a data, então pessoas reais não foram afetadas; o erro apareceu nos testes noturnos.

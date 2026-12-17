@@ -4,6 +4,7 @@ import { sha256Hex } from "@/lib/edital/pdf";
 import { obterProvedorIA, LIMITE_IA_DIA } from "./config";
 import { IaIndisponivel } from "./tipos";
 import { PROMPT_VERSAO } from "./prompts";
+import { limiteCustoMes } from "@/lib/consumo/resumo";
 
 export type ResultadoIA<T> =
   | { ok: true; dados: T; reaproveitado: boolean; modelo: string; chave: string }
@@ -16,13 +17,18 @@ type Admin = ReturnType<typeof criarClienteAdmin>;
 /** Mensagem de limite quando a pessoa já fez o máximo de pedidos novos à IA em 24 h (cache não conta). */
 export async function limiteIA(admin: Admin, userId: string): Promise<string | null> {
   const desde = new Date(Date.now() - 86_400_000).toISOString();
-  const [{ count }, { data: limite }] = await Promise.all([
+  const mes = new Date(Date.now() - 30 * 86_400_000).toISOString();
+  const [{ count }, { data: limite }, { data: custos }] = await Promise.all([
     admin.from("uso_ia").select("id", { count: "exact", head: true }).eq("user_id", userId)
       .not("operacao", "in", "(busca_web,busca_youtube)").eq("reaproveitado_cache", false).gte("created_at", desde),
-    admin.from("limites_uso").select("max_chamadas_dia").eq("user_id", userId).maybeSingle(),
+    admin.from("limites_uso").select("max_chamadas_dia, max_custo_mes_usd").eq("user_id", userId).maybeSingle(),
+    admin.from("uso_ia").select("custo_estimado_usd").eq("user_id", userId).gt("custo_estimado_usd", 0).gte("created_at", mes),
   ]);
   const max = Math.min(LIMITE_IA_DIA, limite?.max_chamadas_dia ?? Infinity);
-  return (count ?? 0) >= max ? `Você atingiu o limite de ${max} pedidos ao professor com IA nas últimas 24 horas. Tente amanhã.` : null;
+  if ((count ?? 0) >= max) return `Você atingiu o limite de ${max} pedidos ao professor com IA nas últimas 24 horas. Tente amanhã.`;
+  // Limite de custo em 30 dias (só pesa quando o provedor cobra; no plano gratuito o custo é zero)
+  const custoMes = (custos ?? []).reduce((t, c) => t + Number(c.custo_estimado_usd ?? 0), 0);
+  return limiteCustoMes(custoMes, limite ? Number(limite.max_custo_mes_usd) : null);
 }
 
 /**
@@ -81,11 +87,14 @@ export async function executarIA<T>(p: {
       duracao_ms: Date.now() - inicio, erro: dados ? null : "resposta_invalida",
     });
     if (!dados) return { ok: false, motivo: "invalida", mensagem: "A IA devolveu uma resposta fora do padrão. Tente novamente." };
-    if (p.usarCache !== false)
+    if (p.usarCache !== false) {
+      // Limpeza do cache vencido (barata: índice em expira_em), feita só quando algo novo é gravado
+      await admin.from("cache_ia").delete().lt("expira_em", new Date().toISOString());
       await admin.from("cache_ia").upsert({
         chave, operacao: p.operacao, modelo: provedor.modelo, resultado: dados as object,
         expira_em: p.validadeDias ? new Date(Date.now() + p.validadeDias * 86_400_000).toISOString() : null,
       });
+    }
     return { ok: true, dados, reaproveitado: false, modelo: provedor.modelo, chave };
   } catch (e) {
     const msg = e instanceof IaIndisponivel ? e.message : "Falha inesperada no serviço de IA.";

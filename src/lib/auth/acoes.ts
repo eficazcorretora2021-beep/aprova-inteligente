@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { criarClienteServidor } from "@/lib/supabase/server";
+import { apagarArquivosDoUsuario } from "@/lib/arquivos-servidor";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
 import { urlDoSite } from "@/lib/env";
 import { destinoSeguro } from "@/lib/rotas";
@@ -115,12 +116,12 @@ export async function excluirConta(_: EstadoFormulario, form: FormData): Promise
   if (!userId) redirect("/entrar");
 
   const admin = criarClienteAdmin();
-  // Arquivos do usuário (editais, áudios) ficam em pastas com o id dele.
-  for (const bucket of ["editais", "audios"]) {
-    const { data: arquivos } = await admin.storage.from(bucket).list(userId, { limit: 1000 });
-    if (arquivos?.length) {
-      await admin.storage.from(bucket).remove(arquivos.map((a) => `${userId}/${a.name}`));
-    }
+  // Arquivos do usuário (editais, provas, áudios), inclusive dentro das subpastas.
+  // Se algum arquivo não puder ser apagado, a conta não é excluída (nada fica órfão).
+  try {
+    await apagarArquivosDoUsuario(admin, userId);
+  } catch {
+    return { mensagem: "Não foi possível excluir seus arquivos agora. Tente novamente." };
   }
   // Apagar o usuário apaga em cascata todos os dados dele no banco.
   const { error } = await admin.auth.admin.deleteUser(userId);
