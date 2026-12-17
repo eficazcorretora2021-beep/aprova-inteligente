@@ -157,3 +157,24 @@ describe("casos-limite", () => {
     expect(sugerirBanca("Organizado pela FCC.")).toBeNull();
   });
 });
+
+describe("seção do conteúdo programático", () => {
+  it("ignora a menção ao anexo na lista de anexos do começo do edital", () => {
+    const texto = [
+      "1.10. Os seguintes anexos integram o presente Edital:",
+      "Anexo I - REQUISITOS DOS CARGOS",
+      "Anexo II - CONTEÚDO PROGRAMÁTICO DAS PROVAS OBJETIVAS ;",
+      "Anexo III - MODELO DE DECLARAÇÃO",
+      "2. DAS INSCRIÇÕES",
+      "A inscrição será feita pela internet e o candidato deverá preencher o formulário eletrônico com todos os seus dados pessoais e escolher o cargo pretendido neste concurso público.",
+      "ANEXO I",
+      "ASSISTENTE: atribuições do cargo.",
+      "ANEXO II",
+      "CONTEÚDO PROGRAMÁTICO DAS PROVAS OBJETIVAS",
+      "RACIOCÍNIO LÓGICO",
+      "Porcentagem; Razão e proporção; Regra de três simples.",
+    ].join("\n");
+    const r = interpretarEdital(texto);
+    expect(r.disciplinas.map((d) => d.nome)).toEqual(["Raciocínio Lógico"]);
+  });
+});

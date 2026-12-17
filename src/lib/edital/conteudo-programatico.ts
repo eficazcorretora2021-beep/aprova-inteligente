@@ -42,6 +42,8 @@ export function localizarSecao(texto: string): string | null {
   for (let i = 0; i < linhas.length; i++) {
     const linha = linhas[i].trim();
     if (!RE_TITULO_SECAO.test(linha) || linha.length > 120 || proporcaoMaiusculas(linha) < 0.6) continue;
+    // "Anexo II - CONTEÚDO PROGRAMÁTICO..." é a lista de anexos no começo do edital, não a seção
+    if (/^anexo\s+[ivxlc\d]+\s*[-–:]/i.test(linha)) continue;
     const resto: string[] = [];
     for (let j = i + 1; j < linhas.length; j++) {
       if (RE_ANEXO.test(linhas[j].trim()) && resto.join("").length > 80) break;

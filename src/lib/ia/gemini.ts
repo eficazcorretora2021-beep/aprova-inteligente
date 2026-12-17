@@ -41,9 +41,11 @@ export function criarGemini(chave: string, modelo: string, fetcher: typeof fetch
         }
         if (resp.status === 400 || resp.status === 401 || resp.status === 403) {
           const txt = await resp.text().catch(() => "");
+          // Motivo dado pelo Google (ex.: API_KEY_INVALID, SERVICE_DISABLED); nunca contém a chave
+          const motivo = txt.match(/"reason":\s*"([A-Z_]+)"/)?.[1] ?? txt.match(/"status":\s*"([A-Z_]+)"/)?.[1] ?? String(resp.status);
           if (/API key/i.test(txt) || resp.status !== 400)
-            throw new IaIndisponivel("A chave do serviço de IA foi recusada. Verifique a configuração.", false);
-          throw new IaIndisponivel("O pedido ao serviço de IA foi recusado.", false);
+            throw new IaIndisponivel(`A chave do serviço de IA foi recusada (${motivo}). Verifique a configuração.`, false);
+          throw new IaIndisponivel(`O pedido ao serviço de IA foi recusado (${motivo}).`, false);
         }
         if (resp.status === 404) throw new IaIndisponivel(`O modelo de IA "${modelo}" não está disponível. Verifique GEMINI_MODEL.`, false);
         if (resp.status === 429) {
