@@ -15,6 +15,8 @@ import { AcoesAula, BotaoAudio, BotaoMapa, BotaoRecomendar, PlayerYoutube } from
 import { VerMapa } from "@/components/reforco/mapa";
 
 export const metadata: Metadata = { title: "Reforço do assunto | Aprova Inteligente" };
+// Gerar o roteiro e o áudio com IA pode levar mais de um minuto.
+export const maxDuration = 300;
 
 const ROTULO_REFORCO = {
   intensivo: "Reforço intensivo",
