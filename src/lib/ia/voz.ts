@@ -78,7 +78,13 @@ export function criarGeminiVoz(chave: string, modelo: string, fetcher: typeof fe
           ultimo = new IaIndisponivel("O serviço de voz está instável no momento.", true);
           continue;
         }
-        if (!r.ok) throw new IaIndisponivel(`O serviço de voz respondeu com erro ${r.status}.`, false);
+        if (!r.ok) {
+          // Mensagem do Google (nunca contém a chave), para saber o motivo nos registros
+          const txt = await r.text().catch(() => "");
+          const motivo = (txt.match(/"message":\s*"([^"]{0,200})/)?.[1] ?? "").trim();
+          console.error("voz: erro", r.status, motivo);
+          throw new IaIndisponivel(`O serviço de voz respondeu com erro ${r.status}${motivo ? ` (${motivo})` : ""}.`, false);
+        }
         const d = (await r.json()) as RespostaInteracao;
         const a = extrairAudio(d);
         if (!a) throw new IaIndisponivel("O serviço de voz não devolveu áudio.", false);
