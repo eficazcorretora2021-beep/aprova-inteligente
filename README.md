@@ -18,7 +18,8 @@ Aplicação Next.js (TypeScript) + Supabase (PostgreSQL, Auth, Storage). Cada ca
 | 8. Revisões, simulados e relatórios | Concluída (ver `docs/relatorio-etapa-8.md`) |
 | 9. Dashboard e experiência | Concluída (ver `docs/relatorio-etapa-9.md`) |
 | 10. Segurança e otimização | Concluída (ver `docs/relatorio-etapa-10.md`) |
-| 11 e 12 | Pendentes |
+| 11. Testes finais | Concluída (ver `docs/relatorio-etapa-11.md`) |
+| 12. Entrega e implantação | Concluída (ver `docs/relatorio-etapa-12.md`) |
 
 ## Rodar localmente
 
@@ -64,6 +65,27 @@ src/lib/desempenho/      Classificação de domínio e necessidade de reforço
 src/lib/planejamento/    Algoritmo do plano de estudos (regressivo, 10 questões por assunto)
 tests/                   unit, integracao, e2e
 docs/                    Decisões de arquitetura e relatórios por etapa
+```
+
+## Documentação
+
+| Documento | Conteúdo |
+|---|---|
+| `docs/uso.md` | Guia de uso para o candidato |
+| `docs/publicacao.md` | Publicar no Supabase e na Vercel (planos gratuitos) |
+| `docs/variaveis-ambiente.md` | Variáveis de ambiente e integrações que dependem de chaves |
+| `docs/operacao.md` | Rotina, limites de custo, e-mails, conta de demonstração e problemas comuns |
+| `docs/backup-restauracao.md` | Backup semanal automático e restauração |
+| `docs/api.md` | Rotas, ações de servidor, funções do banco e tabelas |
+| `docs/relatorio-seguranca.md` | Segurança e LGPD |
+| `docs/relatorio-consumo.md` | Consumo de IA e otimização |
+| `docs/relatorio-etapa-11.md` | Relatório de testes (25 cenários) |
+| `docs/decisoes.md` | Decisões de arquitetura (ADR) |
+
+## Conta de demonstração
+
+```bash
+DEMO_SENHA='uma-senha-forte' npm run demo   # cria demo@aprova-inteligente.test com dados fictícios
 ```
 
 ## Variáveis de ambiente

@@ -1,0 +1,26 @@
+# Verificações rápidas a cada envio para a main (sem banco e sem serviços externos).
+# Os testes de integração e de navegador precisam do Supabase local e rodam na máquina de desenvolvimento.
+name: Testes
+
+on:
+  push:
+    branches: [main]
+  pull_request: {}
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx eslint .
+      - run: npm test

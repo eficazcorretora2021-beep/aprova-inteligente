@@ -1,0 +1,42 @@
+# Cópia de segurança semanal do banco (Supabase nuvem).
+# Só funciona depois que o segredo SUPABASE_DB_URL for criado no GitHub
+# (Settings > Secrets and variables > Actions). Sem o segredo, o trabalho é pulado.
+# As cópias ficam como "artifact" privado do repositório por 30 dias.
+name: Backup do banco
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # segundas, 03:00 em Brasília
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - name: Verificar configuração
+        id: cfg
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then echo "Segredo SUPABASE_DB_URL ausente; nada a fazer."; echo "ok=false" >> "$GITHUB_OUTPUT"; else echo "ok=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: supabase/setup-cli@v1
+        if: steps.cfg.outputs.ok == 'true'
+        with:
+          version: latest
+      - name: Gerar cópias (funções e papéis, estrutura e dados)
+        if: steps.cfg.outputs.ok == 'true'
+        run: |
+          mkdir backup
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/roles.sql --role-only
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/schema.sql
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/data.sql --use-copy --data-only
+      - uses: actions/upload-artifact@v4
+        if: steps.cfg.outputs.ok == 'true'
+        with:
+          name: backup-${{ github.run_id }}
+          path: backup/
+          retention-days: 30

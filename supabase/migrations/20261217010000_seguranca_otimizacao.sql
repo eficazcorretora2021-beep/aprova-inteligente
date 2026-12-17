@@ -54,3 +54,14 @@ create index if not exists cache_ia_expira_idx on public.cache_ia (expira_em) wh
 -- Datas "de hoje" seguem o fuso de Brasília (o servidor usa UTC; depois das 21 h
 -- o current_date já seria o dia seguinte).
 alter table public.concursos alter column data_inicio set default (now() at time zone 'America/Sao_Paulo')::date;
+
+-- Exclusão de conta (LGPD): questões próprias da pessoa (de provas enviadas por ela)
+-- que já foram respondidas impediam apagar a conta. Ao apagar uma questão própria,
+-- as respostas, baterias e itens de simulado que a usam vão junto.
+-- (Questões do catálogo compartilhado nunca são apagadas por usuários.)
+alter table public.respostas drop constraint respostas_questao_id_fkey,
+  add constraint respostas_questao_id_fkey foreign key (questao_id) references public.questoes (id) on delete cascade;
+alter table public.bateria_questoes drop constraint bateria_questoes_questao_id_fkey,
+  add constraint bateria_questoes_questao_id_fkey foreign key (questao_id) references public.questoes (id) on delete cascade;
+alter table public.simulado_questoes drop constraint simulado_questoes_questao_id_fkey,
+  add constraint simulado_questoes_questao_id_fkey foreign key (questao_id) references public.questoes (id) on delete cascade;

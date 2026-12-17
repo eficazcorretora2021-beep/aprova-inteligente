@@ -13,7 +13,8 @@
     "test:e2e": "playwright test",
     "db:start": "supabase start -x studio,imgproxy,vector,logflare,edge-runtime,realtime,postgres-meta,supavisor",
     "db:reset": "supabase db reset",
-    "db:stop": "supabase stop"
+    "db:stop": "supabase stop",
+    "demo": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/criar-demo.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -38,6 +39,7 @@
     "pg": "^8.23.1",
     "supabase": "^3.6.0",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.16",
     "typescript": "^5",
     "vitest": "^5.1.2"
   }

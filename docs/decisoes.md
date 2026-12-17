@@ -112,3 +112,9 @@ Além dos cabeçalhos existentes, o site envia Content-Security-Policy (só o pr
 
 ## ADR-037 — "Hoje" no fuso de Brasília também no banco
 O padrão de `concursos.data_inicio` usava `current_date` (UTC), que depois das 21 h de Brasília já é o dia seguinte; agora usa `America/Sao_Paulo`. O formulário sempre envia a data, então pessoas reais não foram afetadas; o erro apareceu nos testes noturnos.
+
+## ADR-038 — Questão própria apagada leva junto as respostas
+As respostas, os itens de bateria e os itens de simulado de uma questão passam a ser apagados junto com ela (`on delete cascade`). Antes, uma conta com questões próprias (vindas das provas que a pessoa enviou) já respondidas não podia ser excluída, o que descumpria a LGPD. Questões do catálogo compartilhado nunca são apagadas por usuários, então o histórico de outras pessoas não é afetado.
+
+## ADR-039 — Conta de demonstração, backup e verificação contínua (Etapa 12)
+`npm run demo` (`scripts/criar-demo.ts`, executado com `tsx`) recria só a conta de demonstração. Ela é gravada pela sessão da própria conta (RLS) e usa o mesmo algoritmo de plano. As questões de Matemática são geradas por código, com gabarito calculado, e marcadas como demonstração. A senha vem de `DEMO_SENHA`. O backup semanal do banco roda no GitHub Actions com `supabase db dump`, ativado pelo segredo `SUPABASE_DB_URL`. Um segundo fluxo roda tipos, lint e testes de unidade a cada envio. Integração e navegador ficam na máquina de desenvolvimento, porque precisam do Supabase local.

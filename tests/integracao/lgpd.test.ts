@@ -62,4 +62,21 @@ describe("LGPD: arquivos e exportação", () => {
       }
     }
   });
+
+  it("conta com questões próprias já respondidas pode ser excluída (nada fica para trás)", async () => {
+    const c = await criarUsuario("Carla");
+    const { data: conc } = await c.cliente.from("concursos").insert({ nome: "X", cargo: "Y", horas_por_dia: 2, dias_semana: [1] }).select("id").single();
+    const { data: d } = await c.cliente.from("disciplinas").insert({ concurso_id: conc!.id, nome: "Matemática", chave: "matematica" }).select("id").single();
+    const { data: a } = await c.cliente.from("assuntos").insert({ disciplina_id: d!.id, nome: "Porcentagem", chave: "porcentagem" }).select("id").single();
+    const { data: q, error } = await c.cliente.from("questoes").insert({
+      owner_user_id: c.id, origem: "adaptada", disciplina_chave: "matematica", assunto_chave: "porcentagem", tipo: "certo_errado",
+      enunciado: "Afirmação própria", gabarito: "C", gabarito_status: "definitivo", content_hash: crypto.randomUUID(),
+    }).select("id").single();
+    expect(error).toBeNull();
+    expect((await c.cliente.from("respostas").insert({ questao_id: q!.id, assunto_id: a!.id, resposta: "C", correta: true })).error).toBeNull();
+    const { error: e } = await admin.auth.admin.deleteUser(c.id);
+    expect(e).toBeNull();
+    expect((await admin.from("questoes").select("id").eq("id", q!.id)).data).toEqual([]);
+    expect((await admin.from("respostas").select("id").eq("user_id", c.id)).data).toEqual([]);
+  });
 });
