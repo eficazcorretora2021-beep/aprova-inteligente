@@ -9,6 +9,8 @@ import { Aviso } from "@/components/formulario";
 import { DIAS } from "@/lib/concursos/validacao";
 
 export const metadata: Metadata = { title: "Concurso | Aprova Inteligente" };
+// A leitura do edital com IA (ação desta página) pode levar até cerca de 1 minuto.
+export const maxDuration = 180;
 
 const STATUS: Record<string, string> = {
   pendente: "Aguardando leitura",

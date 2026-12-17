@@ -10,6 +10,7 @@ import { esquemaConcurso, lerFormularioConcurso } from "./validacao";
 import { montarArvore } from "./arvore";
 import { extrairTextoPdf, sha256Hex } from "@/lib/edital/pdf";
 import { interpretarEdital, type Interpretacao } from "@/lib/edital/interpretar";
+import { iaDisponivel, lerEditalComIA } from "@/lib/edital/ler-com-ia";
 
 export type EstadoConcurso = {
   erros?: Record<string, string>;
@@ -85,7 +86,7 @@ export async function processarEdital(concursoId: string, sha: string, nomeArqui
     return { ok: false, mensagem: "Envio inválido." };
 
   const supabase = await criarClienteServidor();
-  const { data: concurso } = await supabase.from("concursos").select("id").eq("id", concursoId).maybeSingle();
+  const { data: concurso } = await supabase.from("concursos").select("id, cargo").eq("id", concursoId).maybeSingle();
   if (!concurso) return { ok: false, mensagem: "Concurso não encontrado." };
 
   const caminho = `${usuario.id}/${concursoId}/${sha}.pdf`;
@@ -94,11 +95,14 @@ export async function processarEdital(concursoId: string, sha: string, nomeArqui
   // Mesmo arquivo já processado para este concurso: reaproveita, sem reler.
   const { data: existente } = await supabase
     .from("editais")
-    .select("id, status_extracao")
+    .select("id, status_extracao, estrutura_extraida")
     .eq("concurso_id", concursoId)
     .eq("sha256", sha)
     .maybeSingle();
-  if (existente?.status_extracao === "concluida") {
+  // Reaproveita só se a leitura anterior já foi com IA (ou se a IA não está configurada)
+  const anterior = existente?.estrutura_extraida as Interpretacao | null;
+  const lidaComIA = anterior?.metodo === "ia" && anterior.cargoPedido === concurso.cargo;
+  if (existente?.status_extracao === "concluida" && (lidaComIA || !iaDisponivel())) {
     return { ok: true, reaproveitado: true, mensagem: "Este edital já tinha sido lido. Reaproveitamos a leitura anterior." };
   }
 
@@ -134,9 +138,11 @@ export async function processarEdital(concursoId: string, sha: string, nomeArqui
     return { ok: false, mensagem: leitura.erro };
   }
 
-  let interpretacao: ReturnType<typeof interpretarEdital>;
+  let interpretacao: Interpretacao;
   try {
     interpretacao = interpretarEdital(leitura.texto);
+    if (iaDisponivel())
+      interpretacao = await lerEditalComIA({ userId: usuario.id, sha, textoBruto: leitura.texto, cargo: concurso.cargo, regras: interpretacao });
   } catch (e) {
     console.error("interpretarEdital falhou", e);
     await supabase
@@ -162,7 +168,7 @@ export async function processarEdital(concursoId: string, sha: string, nomeArqui
     acao: "edital_lido",
     entidade: "editais",
     entidade_id: edital.id,
-    detalhes: { paginas: leitura.paginas, disciplinas: interpretacao.disciplinas.length },
+    detalhes: { paginas: leitura.paginas, disciplinas: interpretacao.disciplinas.length, metodo: interpretacao.metodo },
   });
   revalidatePath(`/concursos/${concursoId}`);
   return { ok: true, mensagem: "Edital lido. Agora confira as disciplinas, os assuntos e a data da prova." };

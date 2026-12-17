@@ -5,7 +5,11 @@ import { normalizarTexto } from "./texto";
 
 export type Interpretacao = {
   versao: 1;
-  metodo: "regras";
+  metodo: "regras" | "ia";
+  /** Cargo como escrito no edital (leitura com IA). */
+  cargoEdital?: string | null;
+  /** Cargo do concurso usado na leitura com IA. */
+  cargoPedido?: string;
   dataProva: ResultadoData;
   banca: { sigla: string; nome: string; mencoes: number } | null;
   disciplinas: DisciplinaLida[];

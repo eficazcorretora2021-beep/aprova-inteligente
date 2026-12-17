@@ -8,8 +8,18 @@ import { Aviso, BotaoEnviar } from "@/components/formulario";
 const entradaClasse =
   "rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-200";
 
-export function EditorConteudo({ concursoId, inicial }: { concursoId: string; inicial: DisciplinaEditavel[] }) {
+export function EditorConteudo({
+  concursoId,
+  inicial,
+  doEdital,
+}: {
+  concursoId: string;
+  inicial: DisciplinaEditavel[];
+  /** Leitura mais recente do edital, para substituir o que já foi salvo. */
+  doEdital?: DisciplinaEditavel[];
+}) {
   const [lista, setLista] = useState<DisciplinaEditavel[]>(inicial.length ? inicial : [{ nome: "", qtd: "", peso: "", assuntos: "" }]);
+  const [substituido, setSubstituido] = useState(false);
   const [estado, acao] = useActionState<EstadoConteudo, FormData>(salvarConteudo.bind(null, concursoId), {});
 
   const alterar = (i: number, campo: keyof DisciplinaEditavel, valor: string) =>
@@ -18,6 +28,25 @@ export function EditorConteudo({ concursoId, inicial }: { concursoId: string; in
   return (
     <form action={acao} className="flex flex-col gap-4">
       <input type="hidden" name="arvore" value={JSON.stringify(lista)} />
+      {doEdital?.length && !substituido ? (
+        <div className="flex flex-col gap-2 rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-950">
+          <p>
+            A leitura do edital encontrou {doEdital.length} disciplina(s) para o seu cargo. Você pode trocar o que está salvo
+            abaixo por essa leitura e depois salvar.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setLista(doEdital);
+              setSubstituido(true);
+            }}
+            className="self-start rounded-lg bg-indigo-700 px-4 py-2 font-semibold text-white hover:bg-indigo-800"
+          >
+            Usar a leitura do edital
+          </button>
+        </div>
+      ) : null}
+      {substituido && <Aviso tipo="info">Preenchemos com a leitura do edital. Confira e clique em salvar para guardar.</Aviso>}
       <p className="text-sm text-slate-600">
         Um assunto por linha. Para um subassunto, comece a linha com hífen (-). Assuntos que você mantiver preservam o histórico de desempenho.
       </p>

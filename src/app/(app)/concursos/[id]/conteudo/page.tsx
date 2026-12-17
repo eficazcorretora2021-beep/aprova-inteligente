@@ -51,7 +51,7 @@ export default async function PaginaConteudo({ params }: PageProps<"/concursos/[
         <h1 className="mt-1 text-2xl font-semibold text-slate-900">Conferir edital</h1>
       </div>
 
-      {leitura && !jaSalvo && (
+      {leitura && (!jaSalvo || leitura.metodo === "ia") && (
         <div className="flex flex-col gap-2">
           {leitura.avisos.map((a) => <Aviso key={a} tipo="info">{a}</Aviso>)}
           {leitura.banca && !c.banca_nome && (
@@ -75,7 +75,11 @@ export default async function PaginaConteudo({ params }: PageProps<"/concursos/[
 
       <div>
         <h2 className="mb-2 text-lg font-semibold text-slate-900">Disciplinas e assuntos</h2>
-        <EditorConteudo concursoId={id} inicial={inicial} />
+        <EditorConteudo
+          concursoId={id}
+          inicial={inicial}
+          doEdital={jaSalvo && leitura?.metodo === "ia" && leitura.disciplinas.length ? paraEditavel(leitura.disciplinas) : undefined}
+        />
       </div>
     </section>
   );

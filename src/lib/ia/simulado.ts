@@ -1,4 +1,6 @@
 import type { ProvedorIA } from "./tipos";
+import { extrairConteudoProgramatico } from "@/lib/edital/conteudo-programatico";
+import { detectarDataProva } from "@/lib/edital/data-prova";
 
 /**
  * Provedor SIMULADO, só para testes automatizados (sem custo e sem rede).
@@ -33,6 +35,21 @@ export function criarIaSimulada(): ProvedorIA {
                   dificuldade: 3,
                 };
           }),
+        };
+      } else if ("cargos_encontrados" in props) {
+        // Leitura de edital: devolve o que as regras acham no próprio texto (assim passa na conferência)
+        const texto = usuario.split("\n<<<\n")[1]?.replace(/\n>>>$/, "") ?? "";
+        const cargo = usuario.match(/^Cargo escolhido pela pessoa: "(.*)"\.$/m)?.[1] ?? "";
+        const primeira = texto.split("\n").find((l) => l.trim().length > 3)?.trim() ?? "";
+        const conteudo = extrairConteudoProgramatico(texto);
+        const data = detectarDataProva(texto);
+        dados = {
+          cargo_no_edital: texto.toLowerCase().includes(cargo.toLowerCase()) && cargo ? cargo : primeira,
+          cargos_encontrados: [],
+          disciplinas: conteudo.disciplinas.map((d) => ({ nome: d.nome, qtd_questoes: d.qtdQuestoes ?? 0, peso: d.peso ?? 0, assuntos: d.assuntos })),
+          data_prova: data.confianca === "alta" || data.confianca === "media" ? (data.data ?? "") : "",
+          trecho_data: data.confianca === "alta" || data.confianca === "media" ? (data.trecho ?? "") : "",
+          banca: "",
         };
       } else if ("tipo_erro" in props) {
         dados = {
