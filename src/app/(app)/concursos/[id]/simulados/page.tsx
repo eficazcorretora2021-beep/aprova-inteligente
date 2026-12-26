@@ -6,6 +6,7 @@ import { exigirUsuario } from "@/lib/auth/sessao";
 import { formatarData, hojeBrasil } from "@/lib/datas";
 import { ROTULO_TIPO_SIMULADO, simuladoPermitido } from "@/lib/simulados/regras";
 import { NovoSimulado } from "@/components/simulados/novo-simulado";
+import { SimuladoProvasReais } from "@/components/simulados/simulado-provas-reais";
 import { BarrasHorizontais } from "@/components/graficos";
 
 export const metadata: Metadata = { title: "Simulados | Aprova Inteligente" };
@@ -23,6 +24,14 @@ export default async function PaginaSimulados({ params }: PageProps<"/concursos/
     supabase.from("assuntos").select("id, nome, disciplina_id, disciplinas!inner(concurso_id)").eq("disciplinas.concurso_id", id).is("parent_id", null).order("ordem"),
     supabase.from("simulados").select("id, tipo, iniciado_em, finalizado_em, acertos, configuracao, analise, distribuicao_estimada").eq("concurso_id", id).order("iniciado_em", { ascending: false }),
   ]);
+  const { count: reais } = await supabase
+    .from("questao_assuntos")
+    .select("id, questoes!inner(id)", { count: "exact", head: true })
+    .eq("concurso_id", id)
+    .not("assunto_id", "is", null)
+    .eq("questoes.origem", "oficial")
+    .not("questoes.gabarito", "is", null)
+    .neq("questoes.gabarito_status", "anulada");
   const permitido = simuladoPermitido(hojeBrasil(), c.data_prova);
   const lista = (disciplinas ?? []).map((d) => ({
     id: d.id, nome: d.nome, prevista: d.qtd_questoes_prevista,
@@ -56,6 +65,22 @@ export default async function PaginaSimulados({ params }: PageProps<"/concursos/
               </li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {permitido.ok && (
+        <div className="rounded-2xl border border-indigo-200 bg-white p-5">
+          <h2 className="mb-1 text-lg font-semibold text-slate-900">Com questões das provas anteriores</h2>
+          {reais ? (
+            <>
+              <p className="mb-3 text-sm text-slate-600">{reais} questões reais com gabarito, na proporção em que caíram. Nada criado por IA.</p>
+              <SimuladoProvasReais concursoId={id} />
+            </>
+          ) : (
+            <p className="text-sm text-slate-600">
+              Ainda não há provas guardadas. <Link href={`/concursos/${id}/provas`} className="underline">Buscar provas anteriores</Link>
+            </p>
+          )}
         </div>
       )}
 

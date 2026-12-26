@@ -8,7 +8,7 @@
 | A cada 3 meses | Teste de restauração do backup (`docs/backup-restauracao.md`) e `npm audit` para ver atualizações de segurança. |
 
 ## Limites de uso (controle de custos)
-- **Por pessoa a cada 24 h:** `IA_LIMITE_DIA` (40), `YOUTUBE_LIMITE_DIA` (5), `BUSCA_LIMITE_DIA` (10). Conteúdo reaproveitado do cache não conta.
+- **Por pessoa a cada 24 h:** `IA_LIMITE_DIA` (40), `YOUTUBE_LIMITE_DIA` (5), `BUSCA_LIMITE_DIA` (15; cada busca automática gasta até 3). Conteúdo reaproveitado do cache não conta.
 - **Por pessoa, no banco** (tabela `limites_uso`, editável no Supabase em Table Editor):
   - `max_chamadas_dia` (padrão 200; vale o menor entre este e `IA_LIMITE_DIA`);
   - `max_custo_mes_usd` (padrão US$ 2,00 em 30 dias).

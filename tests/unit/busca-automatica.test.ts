@@ -1,0 +1,235 @@
+import { describe, expect, it } from "vitest";
+import { ehPdf, extrairLinks, fonteOficial, paginaDoConcurso } from "@/lib/busca/oficiais";
+import { filtrarArquivos, mencionaOrgao, pedidoDescoberta, validarDescoberta, type ArquivoAchado } from "@/lib/provas/descobrir";
+import { chaveCargo, juntarCargos, validarCargos } from "@/lib/provas/cargos";
+import { montarQuestoes, validarEstrutura } from "@/lib/provas/estrutura-ia";
+import { extrairQuestoes, linhasDaProva } from "@/lib/provas/extrair-questoes";
+import { escolherGabarito, lerGabarito, lerGabaritos } from "@/lib/provas/gabarito";
+
+const alternativas = (p = "") => ["A", "B", "C", "D", "E"].map((l) => `(${l}) ${p}opção ${l};`).join("\n");
+
+// Mesmos formatos dos PDFs reais das bancas, com texto inventado
+const PROVA_NUMERO_SOZINHO = [
+  "ÓRGÃO EXEMPLO 2014\nTIPO 1 – BRANCA\nInformações Gerais\n1. Você receberá do fiscal:\na) uma folha;\nb) um caderno.\n2. Verifique o caderno.\n3. As questões são numeradas.\n4. Ao receber:\na) confira;\nb) leia;\nc) marque;\nd) assine.",
+  `Órgão Exemplo 2014 Projetos – Página 3\nLíngua Portuguesa\nA CIDADE\nEra uma vez uma cidade pequena,\ncom uma praça.\n1\nO texto fala de:\n${alternativas("t")}\n2\nA palavra “praça” indica, no texto:\n${alternativas("u")}`,
+  `Órgão Exemplo 2014 Projetos – Página 4\nMatemática\n3\nQuanto é 2 + 2?\n${alternativas("v")}\n4\nA probabilidade é de:\n(A)\n(B)\n(C)\n(D)\n(E)\n5\nObserve a charge a seguir e responda:\n${alternativas("x")}`,
+  `Órgão Exemplo 2014 Projetos – Página 5\nConhecimentos específicos\n6\nSobre o cheque, é correto afirmar:\n${alternativas("z")}\nRealização`,
+].join("\n\n");
+
+const ITENS = [
+  "BANCA – ÓRGÃO – Aplicação: 2018\nCONHECIMENTOS ESPECÍFICOS\nJulgue os itens a seguir, sobre redes.\n51 O roteador liga redes diferentes.\n52 “Firewall” é um antivírus.\n53 O protocolo HTTP usa a porta 80 por padrão.",
+  "BANCA – ÓRGÃO – Aplicação: 2018\n54 O IP tem 32 bits na versão 4.\n55 A versão 6 tem 128 bits.\nEspaço livre",
+].join("\n\n");
+
+describe("cadernos no formato real das bancas", () => {
+  it("lê questões com o número sozinho na linha, sem confundir as instruções da capa", () => {
+    const { questoes, avisos } = extrairQuestoes(PROVA_NUMERO_SOZINHO);
+    expect(questoes.map((q) => q.numero)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(avisos).toEqual([]);
+    expect(questoes.map((q) => q.secao)).toEqual(["Língua Portuguesa", "Língua Portuguesa", "Matemática", "Matemática", "Matemática", "Conhecimentos específicos"]);
+    expect(questoes[1].alternativas[4].texto).toBe("uopção E;"); // sem o cabeçalho da página seguinte
+    expect(questoes[5].alternativas[4].texto).toBe("zopção E;");
+  });
+
+  it("lê caderno que começa na questão 51 e item que abre com aspas", () => {
+    const { questoes, avisos } = extrairQuestoes(ITENS);
+    expect(questoes.map((q) => q.numero)).toEqual([51, 52, 53, 54, 55]);
+    expect(avisos).toEqual([]);
+    expect(questoes[4].enunciado).toBe("A versão 6 tem 128 bits.");
+  });
+
+  it("descarta a questão que pode ter engolido a seguinte", () => {
+    const t = `1. Primeira pergunta aqui?\n${alternativas()}\n2. Segunda pergunta aqui?\n${alternativas()}\nterceira sem número?\n4. Quarta pergunta aqui?\n${alternativas()}`;
+    const r = extrairQuestoes(t);
+    expect(r.questoes.map((q) => q.numero)).toEqual([1, 4]);
+    expect(r.avisos[0]).toMatch(/^2 questão/);
+  });
+});
+
+describe("gabaritos com várias provas no mesmo arquivo", () => {
+  const texto = [
+    "GABARITO DEFINITIVO", "Analista 1 – Tipo 1", "1 2 3 4 5", "A B C D E", "6 7 8", "A * C", "(*) Questão anulada",
+    "Analista 1 – Tipo 2", "1 2 3 4 5", "E D C B A", "6 7 8", "B B B",
+  ].join("\n");
+  const numeros = [1, 2, 3, 4, 5, 6, 7, 8];
+
+  it("separa os gabaritos e não mistura as respostas", () => {
+    const v = lerGabaritos(texto);
+    expect(v).toHaveLength(2);
+    expect([...v[0].respostas.values()].join("")).toBe("ABCDEAANULADAC");
+    expect([...v[1].respostas.values()].join("")).toBe("EDCBABBB");
+    expect(lerGabarito(texto).size).toBe(0);
+  });
+
+  it("escolhe pelo tipo da capa e, na dúvida, não escolhe", () => {
+    const v = lerGabaritos(texto);
+    expect(escolherGabarito(v, { numeros, capa: "ANALISTA 1\nTIPO 2 – VERDE", cargo: "Analista 1" })?.get(1)).toBe("E");
+    expect(escolherGabarito(v, { numeros, capa: "ANALISTA 1", cargo: "Analista 1" })).toBeNull();
+    expect(escolherGabarito(v, { numeros, capa: "ANALISTA 1\nTIPO 3 – AZUL", cargo: "Analista 1" })).toBeNull();
+  });
+
+  it("escolhe pelo cargo", () => {
+    const v = lerGabaritos("TÉCNICO EM ENFERMAGEM\n1 2 3\nA A A\nTÉCNICO EM CONTABILIDADE\n1 2 3\nB B B");
+    expect(escolherGabarito(v, { numeros: [1, 2, 3], capa: "", cargo: "Técnico em Contabilidade" })?.get(1)).toBe("B");
+    expect(escolherGabarito(v, { numeros: [1, 2, 3], capa: "", cargo: "Médico" })).toBeNull();
+  });
+
+  it("ignora posições completadas com zero e recusa gabarito que não cobre a prova", () => {
+    const v = lerGabaritos("Aplicação: 2/12/2018\n51 52 53 0 0\nC E X 0 0\n0 0 0 0 0\n0 0 0 0 0");
+    expect(Object.fromEntries(v[0].respostas)).toEqual({ 51: "C", 52: "E", 53: "ANULADA" });
+    expect(escolherGabarito(v, { numeros: [51, 52, 53], capa: "" })?.size).toBe(3);
+    expect(escolherGabarito(v, { numeros: [1, 2, 3], capa: "" })).toBeNull();
+  });
+
+  it("lê uma coluna por tipo de prova", () => {
+    const v = lerGabaritos("QUESTÃO T1 T2\n1 A B\n2 C D\n3 E A\n4 B B\n5 C A");
+    expect(v.map((x) => [x.rotulo, x.respostas.get(2)])).toEqual([["Tipo 1", "C"], ["Tipo 2", "D"]]);
+  });
+});
+
+describe("montagem das questões com a organização da IA", () => {
+  const linhas = linhasDaProva(PROVA_NUMERO_SOZINHO);
+  const de = linhas.indexOf("A CIDADE");
+  const classificacao = [1, 2, 3, 4, 5, 6].map((numero) => ({ numero, disciplina: "D", assunto: "A", completa: true }));
+
+  it("junta o texto de apoio copiado do PDF e tira o que não dá para responder", () => {
+    const e = validarEstrutura({ textos_apoio: [{ linha_inicio: de, linha_fim: de + 2, questao_inicio: 1, questao_fim: 2 }], classificacao })!;
+    const r = montarQuestoes(PROVA_NUMERO_SOZINHO, e);
+    expect(r.questoes.map((q) => q.numero)).toEqual([1, 2, 3, 6]); // 4 sem alternativas legíveis, 5 depende de charge
+    expect(r.incompletas).toBe(2);
+    expect(r.questoes[0].enunciado).toBe("A CIDADE\nEra uma vez uma cidade pequena,\ncom uma praça.\n\nO texto fala de:");
+    expect(r.questoes[2].enunciado).toBe("Quanto é 2 + 2?");
+  });
+
+  it("sem o texto de apoio, as questões sobre o texto ficam de fora", () => {
+    const r = montarQuestoes(PROVA_NUMERO_SOZINHO, validarEstrutura({ textos_apoio: [], classificacao })!);
+    expect(r.questoes.map((q) => q.numero)).toEqual([3, 6]);
+  });
+
+  it("ignora trecho de apoio que engoliria uma questão", () => {
+    const e = validarEstrutura({ textos_apoio: [{ linha_inicio: de, linha_fim: de + 12, questao_inicio: 1, questao_fim: 2 }], classificacao })!;
+    expect(montarQuestoes(PROVA_NUMERO_SOZINHO, e).questoes.map((q) => q.numero)).toEqual([3, 6]);
+  });
+
+  it("resposta conferida pode voltar do cache; formato errado é recusado", () => {
+    const e = validarEstrutura({ textos_apoio: [{ linha_inicio: 1, linha_fim: 2, questao_inicio: 1, questao_fim: 2 }], classificacao })!;
+    expect(validarEstrutura(JSON.parse(JSON.stringify(e)))).toEqual(e);
+    expect(validarEstrutura({ textos_apoio: [] })).toBeNull();
+  });
+});
+
+describe("páginas oficiais das bancas", () => {
+  it("só aceita bancas e órgãos públicos", () => {
+    expect(fonteOficial("https://conhecimento.fgv.br/x.pdf")).toBe(true);
+    expect(fonteOficial("https://www.tre-sp.jus.br/x")).toBe(true);
+    expect(fonteOficial("https://fgv.br.malicioso.com/x.pdf")).toBe(false);
+    expect(fonteOficial("https://arquivos.qconcursos.com/x.pdf")).toBe(false);
+    expect(fonteOficial("file:///etc/passwd")).toBe(false);
+  });
+
+  it("chega à página do concurso a partir do resultado da busca", () => {
+    expect(paginaDoConcurso("https://www.cebraspe.org.br/concursos/ORGAO_18")).toBe("https://cdn.cebraspe.org.br/concursos/ORGAO_18/");
+    expect(paginaDoConcurso("https://cdn.cebraspe.org.br/concursos/ORGAO_18/arquivos/ED_1.PDF")).toBe("https://cdn.cebraspe.org.br/concursos/ORGAO_18/");
+    expect(paginaDoConcurso("https://conhecimento.fgv.br/concursos/orgao#x")).toBe("https://conhecimento.fgv.br/concursos/orgao");
+    expect(paginaDoConcurso("https://conhecimento.fgv.br/a/prova.pdf")).toBeNull();
+    expect(ehPdf("https://x.gov.br/A.PDF?v=1")).toBe(true);
+  });
+
+  it("lê os links com o título que vem antes", () => {
+    const html = `<title>Órg&atilde;o &#8211; Concurso</title><script>var a='<a href="z.pdf">z</a>'</script><h3>Prova Objetiva</h3><p>Analista 1</p>
+      <a href="/arq/tipo1.pdf">Tipo&nbsp;1</a> | <a href='tipo2.pdf'><b>Tipo 2</b></a> <a href="javascript:void(0)">x</a> <a href="/arq/tipo1.pdf">de novo</a>`;
+    const r = extrairLinks(html, "https://conhecimento.fgv.br/concursos/orgao");
+    expect(r.titulo).toBe("Órgão – Concurso");
+    expect(r.links).toEqual([
+      { url: "https://conhecimento.fgv.br/arq/tipo1.pdf", rotulo: "Tipo 1", contexto: "Prova Objetiva Analista 1" },
+      { url: "https://conhecimento.fgv.br/concursos/tipo2.pdf", rotulo: "Tipo 2", contexto: "Prova Objetiva Analista 1" },
+    ]);
+  });
+});
+
+describe("descoberta das provas", () => {
+  const arq = (rotulo: string, arquivo: string, contexto = ""): ArquivoAchado => ({ rotulo, contexto, pagina: "Órgão 2018", url: `https://cdn.cebraspe.org.br/concursos/ORGAO_18/arquivos/${arquivo}` });
+  const arquivos = filtrarArquivos([
+    arq("Edital nº 1 - Abertura", "ED_1.pdf"),
+    arq("Edital nº 6 - Resultado final", "ED_6.pdf"),
+    arq("GABARITO DEFINITIVO - CARGO 2", "GAB_2.pdf"),
+    arq("PROVA OBJETIVA - CARGO 2: ANALISTA 1", "PROVA_2.pdf"),
+    arq("PROVA DISCURSIVA - CARGO 1", "DISC.pdf"),
+    arq("PROVA OBJETIVA - CARGO 2: ANALISTA 1", "PROVA_2.pdf"),
+  ]);
+  const noticias = [{ titulo: "Concurso Órgão 2024 aplicou provas", trecho: "Banca Cesgranrio", url: "https://exemplo.com/n" }];
+  const p = { nome: "ORG", cargo: null, arquivos, noticias, anoAtual: 2026 };
+  const prova = { ano: 2018, banca: "Cebraspe", cargo: "Analista 1", cargo_padrao: "Analista", parte: "", mesmo_cargo_pedido: false, caderno: 2, gabarito_definitivo: 1, gabarito_preliminar: -1, edital: 0 };
+  const resposta = (x: object) => ({ orgao: "Órgão Exemplo", outros_nomes: ["ORG"], ultimo_ano: 2024, ultimo_banca: "Cesgranrio", ultimo_noticia: 0, provas: [prova], ...x });
+
+  it("filtra resultados, discursivas e repetidos", () => {
+    expect(arquivos.map((a) => a.url.split("/").pop())).toEqual(["ED_1.pdf", "GAB_2.pdf", "PROVA_2.pdf"]);
+    expect(pedidoDescoberta(p)).toContain("2 | Órgão 2018 |  | PROVA OBJETIVA - CARGO 2: ANALISTA 1 | PROVA_2.pdf");
+  });
+
+  it("transforma os números em endereços que já existiam na lista", () => {
+    const d = validarDescoberta(resposta({}), p)!;
+    expect(d.grupos).toHaveLength(1);
+    expect(d.grupos[0]).toMatchObject({ cargo: "Analista", edital: arquivos[0].url });
+    expect(d.grupos[0].provas[0]).toMatchObject({ ano: 2018, caderno: arquivos[2].url, gabaritoDefinitivo: arquivos[1].url, gabaritoPreliminar: null });
+    expect(d.ultimo).toEqual({ ano: 2024, banca: "Cesgranrio", link: "https://exemplo.com/n" });
+  });
+
+  it("descarta número inexistente, gabarito no lugar do caderno e ano sem confirmação", () => {
+    const d = validarDescoberta(resposta({ ultimo_ano: 2025, provas: [{ ...prova, caderno: 99 }, { ...prova, caderno: 1 }, { ...prova, gabarito_definitivo: 0 }] }), p)!;
+    expect(d.grupos.flatMap((g) => g.provas)).toHaveLength(1);
+    expect(d.grupos[0].provas[0].gabaritoDefinitivo).toBeNull();
+    expect(d.ultimo?.ano).toBe(2018);
+    expect(validarDescoberta({ provas: "x" }, p)).toBeNull();
+  });
+
+  it("junta num grupo só o cargo pedido, mesmo com nomes diferentes", () => {
+    const d = validarDescoberta(resposta({ provas: [{ ...prova, mesmo_cargo_pedido: true }] }), { ...p, cargo: "Analista Bancário" })!;
+    expect(d.grupos.map((g) => g.cargo)).toEqual(["Analista Bancário"]);
+  });
+
+  it("cargo citado em notícia só entra se estiver escrito nela", () => {
+    const d = validarDescoberta(resposta({ provas: [], edital_recente: 0, cargos_noticias: [
+      { cargo: "Órgão", nivel: "medio", noticia: 0 }, { cargo: "Cargo Inventado", nivel: "superior", noticia: 0 }, { cargo: "Órgão", nivel: "medio", noticia: 9 },
+    ] }), p)!;
+    expect(d.grupos).toEqual([{ cargo: "Órgão", nivel: "medio", nivelConfirmado: false, edital: null, provas: [] }]);
+    expect(d.edital).toBe(arquivos[0].url);
+    expect(validarDescoberta(resposta({ edital_recente: 2 }), p)!.edital).toBe(arquivos[0].url); // caderno não é edital
+  });
+
+  it("confere se o arquivo é do órgão", () => {
+    expect(mencionaOrgao("BANCO DO NORDESTE Concurso 2014", ["BNB", "Banco do Nordeste"])).toBe(true);
+    expect(mencionaOrgao("PREFEITURA DE OUTRA CIDADE", ["BNB", "Banco do Nordeste"])).toBe(false);
+    expect(mencionaOrgao("PREFEITURA MUNICIPAL DE CIDADE EXEMPLO", ["Prefeitura de Cidade Exemplo - PE"])).toBe(true);
+    expect(mencionaOrgao("PREFEITURA MUNICIPAL DE CIDADE NOVA", ["Prefeitura de Cidade Exemplo"])).toBe(false);
+  });
+});
+
+describe("cargos do edital", () => {
+  const texto = "2.1 NÍVEL SUPERIOR\nCARGO 1: ANALISTA DE SISTEMAS\nREQUISITO: diploma de graduação de nível superior\nCARGO 2: ANALISTA BANCÁRIO 1\nREQUISITO: certificado de conclusão de\ncurso de ensino médio";
+  const lidos = validarCargos({ cargos_do_edital: [
+    { nome: "Analista de Sistemas", nivel: "superior", trecho: "diploma de graduação de nível superior" },
+    { nome: "Analista Bancário 1", nivel: "medio", trecho: "conclusão de curso de ensino médio" },
+    { nome: "Analista Bancário 1", nivel: "superior", trecho: "nível superior" },
+    { nome: "Advogado", nivel: "superior", trecho: "nível superior" },
+  ] }, texto)!;
+
+  it("descarta cargo que não está no edital e repetido", () => {
+    expect(lidos.cargos_do_edital.map((c) => [c.nome, c.nivel])).toEqual([["Analista de Sistemas", "superior"], ["Analista Bancário 1", "medio"]]);
+    expect(validarCargos(JSON.parse(JSON.stringify(lidos)), texto)).toEqual(lidos); // volta igual do cache
+    expect(validarCargos({}, texto)).toBeNull();
+  });
+
+  it("nível sem trecho que o comprove fica como não informado", () => {
+    const r = validarCargos({ cargos_do_edital: [{ nome: "Analista de Sistemas", nivel: "medio", trecho: "nível superior" }] }, texto)!;
+    expect(r.cargos_do_edital[0].nivel).toBeNull();
+  });
+
+  it("junta com os cargos que têm prova, e o edital corrige o nível", () => {
+    const prova = { nome: "x", ano: 2018, banca: null, cargo: "Analista Bancário", caderno: "https://a.gov.br/p.pdf", gabaritoDefinitivo: null, gabaritoPreliminar: null };
+    const g = juntarCargos([{ cargo: "Analista Bancário", nivel: "superior", nivelConfirmado: false, edital: null, provas: [prova] }], lidos.cargos_do_edital, "https://a.gov.br/e.pdf");
+    expect(g.map((x) => [x.cargo, x.nivel, x.nivelConfirmado, x.provas.length])).toEqual([["Analista Bancário", "medio", true, 1], ["Analista de Sistemas", "superior", true, 0]]);
+    expect(g[0].edital).toBe("https://a.gov.br/e.pdf");
+    expect(chaveCargo("CARGO 2: ANALISTA BANCÁRIO 1")).toBe("analista bancario");
+  });
+});

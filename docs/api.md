@@ -19,7 +19,7 @@ As chaves secretas (Supabase secret, Gemini, YouTube, Tavily) só são usadas no
 |---|---|
 | `auth` | `cadastrar`, `entrar`, `recuperarSenha`, `definirNovaSenha`, `sair`, `excluirConta` (apaga arquivos e depois a conta) |
 | `concursos` | `salvarConcurso`, `processarEdital` (PDF até 20 MB, leitura por regras, hash para não repetir), `salvarConteudo`, `confirmarDataProva` |
-| `provas` | `pesquisarProvas` (Tavily/Brave, sem guardar resultados), `salvarProva`, `descartarProva`, `removerProva`, `processarArquivoProva`, `baixarProvaDoLink` (só endereços públicos), `reclassificarQuestoes`, `corrigirAssuntoDaQuestao`, `calcularAnalise` |
+| `provas` | `descobrirProvas`, `listarCargosDoEdital`, `criarConcursoRapido`, `importarConteudoDoEdital` e `importarProvaAutomatica` (busca automática pelo nome do concurso, em `src/lib/provas/automatico.ts`), `salvarProva`, `descartarProva`, `removerProva`, `processarArquivoProva`, `baixarProvaDoLink` (só endereços públicos), `reclassificarQuestoes`, `corrigirAssuntoDaQuestao`, `calcularAnalise` |
 | `diagnostico` | `salvarAutoavaliacao`, `iniciarQuestoesDiagnostico`, `responderDiagnostico`, `concluirDiagnostico` |
 | `planejamento` | `gerarPlanoDeEstudos` (algoritmo em `gerar.ts`, gravação pela RPC `criar_plano`), `marcarAtividade` |
 | `questoes` | `montarBateria` (10 questões), `responderQuestaoBateria`, `finalizarBateria`, `explicarErro`, `gerarExplicacaoAssunto`, `iniciarRecuperacao`, `reportarQuestao` |

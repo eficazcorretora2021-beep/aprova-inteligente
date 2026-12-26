@@ -14,7 +14,7 @@ Modelo completo, sem segredos: `.env.example`. Na Vercel, cadastre as variáveis
 | `BRAVE_SEARCH_API_KEY` | não | **sim** | Alternativa ao Tavily (exige cartão; não recomendada) | — |
 | `IA_LIMITE_DIA` | não | não | Pedidos novos à IA por pessoa a cada 24 h (padrão 40) | — |
 | `YOUTUBE_LIMITE_DIA` | não | não | Pesquisas novas no YouTube por pessoa a cada 24 h (padrão 5) | — |
-| `BUSCA_LIMITE_DIA` | não | não | Pesquisas de provas por pessoa a cada 24 h (padrão 10) | — |
+| `BUSCA_LIMITE_DIA` | não | não | Consultas de busca de provas por pessoa a cada 24 h (padrão 15; cada busca automática gasta até 3) | — |
 | `GEMINI_MODEL`, `GEMINI_TTS_MODEL`, `GEMINI_VOZ_PROFESSOR`, `GEMINI_VOZ_ALUNO` | não | não | Trocar modelo ou vozes | — |
 
 **Nunca** cadastre `IA_PROVEDOR` ou `YOUTUBE_PROVEDOR` na publicação: são só para testes automáticos e o sistema recusa usá-los fora do banco local.
