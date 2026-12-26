@@ -112,9 +112,12 @@ describe("montagem das questões com a organização da IA", () => {
     expect(r.questoes.map((q) => q.numero)).toEqual([3, 6]);
   });
 
-  it("ignora trecho de apoio que engoliria uma questão", () => {
-    const e = validarEstrutura({ textos_apoio: [{ linha_inicio: de, linha_fim: de + 12, questao_inicio: 1, questao_fim: 2 }], classificacao })!;
-    expect(montarQuestoes(PROVA_NUMERO_SOZINHO, e).questoes.map((q) => q.numero)).toEqual([3, 6]);
+  it("corta o trecho que entra na própria questão e ignora o que engoliria outra", () => {
+    const montar = (questao_inicio: number) =>
+      montarQuestoes(PROVA_NUMERO_SOZINHO, validarEstrutura({ textos_apoio: [{ linha_inicio: de, linha_fim: de + 12, questao_inicio, questao_fim: 2 }], classificacao })!).questoes;
+    expect(montar(1).map((q) => q.numero)).toEqual([1, 2, 3, 6]);
+    expect(montar(1)[0].enunciado).toBe("A CIDADE\nEra uma vez uma cidade pequena,\ncom uma praça.\n\nO texto fala de:");
+    expect(montar(2).map((q) => q.numero)).toEqual([3, 6]);
   });
 
   it("resposta conferida pode voltar do cache; formato errado é recusado", () => {
@@ -267,18 +270,31 @@ describe("concursos passados do órgão", () => {
   });
 });
 
-describe("itens de certo ou errado sem o comando", () => {
-  const prova = ["CONHECIMENTOS BÁSICOS", "Texto sobre fraudes em compras na internet.", "Com base no texto, julgue os itens seguintes.", "1 As máquinas recebem dados de compras.", "2 O sistema avalia compras reais.",
-    "Julgue os próximos itens, a respeito de juros.", "3 Juros simples crescem de forma linear.", "4 Juros compostos incidem sobre o montante."].join("\n");
-  const classificacao = [1, 2, 3, 4].map((numero) => ({ numero, disciplina: "D", assunto: "A", completa: true }));
-  const apoio = { linha_inicio: 1, linha_fim: 2, questao_inicio: 1, questao_fim: 2 };
+describe("itens de certo ou errado: comando e texto de leitura", () => {
+  const prova = [
+    "Texto 1A1-I", "O sistema lê as compras feitas na internet e,", "em seguida, avalia cada uma delas com cuidado", "para achar padrões que indiquem uma fraude.", "Jornal, 2018 (com adaptações).",
+    "Acerca das ideias do texto 1A1-I, julgue os itens seguintes.", "1 As máquinas recebem dados de compras.", "2 O sistema avalia compras reais (R.2).",
+    "Julgue o próximo item, relativo aos aspectos", "linguísticos do texto 1A1-I.", "3 A vírgula após “seguida” é obrigatória.",
+    "Julgue os próximos itens, a respeito de juros.", "4 Um capital de R$ 10 mil rende juros simples de forma linear.", "5 O menor valor de x + 9x !6 é 3.",
+    "Carlos fez um plano de previdência no banco.", "Com relação a essa situação hipotética, julgue o item a seguir.", "6 Carlos pode resgatar o valor aplicado.", "7 O total aplicado é expresso por .",
+  ].join("\n");
+  const classificacao = [1, 2, 3, 4, 5, 6, 7].map((numero) => ({ numero, disciplina: "D", assunto: "A", completa: true }));
+  const montar = (textos_apoio: object[]) => montarQuestoes(prova, validarEstrutura({ textos_apoio, classificacao })!);
+  const carlos = { linha_inicio: 14, linha_fim: 14, questao_inicio: 6, questao_fim: 7 };
 
-  it("a questão só entra com o comando dela; as outras são apontadas para nova tentativa", () => {
-    expect(montarQuestoes(prova, validarEstrutura({ textos_apoio: [], classificacao })!)).toMatchObject({ questoes: [], semBase: [1, 2, 3, 4] });
-    const r = montarQuestoes(prova, validarEstrutura({ textos_apoio: [apoio], classificacao })!);
-    expect(r.questoes.map((q) => q.numero)).toEqual([1]); // a 2 engoliu o comando solto que vem depois dela
-    expect(r.semBase).toEqual([3, 4]);
-    expect(pedidoApoios(prova, r.semBase)).toContain("nas linhas 2, 5:");
-    expect(pedidoApoios(prova, r.semBase)).toContain("As questões 3, 4 citam");
+  it("o texto com nome e o comando vêm do código, em todos os grupos que citam o texto", () => {
+    const q = montar([carlos]).questoes;
+    expect(q.map((x) => x.numero)).toEqual([1, 2, 3, 4, 6]); // 5 e 7: o PDF perdeu o sinal e a fórmula
+    expect(q[2].enunciado).toMatch(/^Texto 1A1-I\nO sistema lê[\s\S]+adaptações\)\.\n\nJulgue o próximo item, relativo aos aspectos\nlinguísticos do texto 1A1-I\.\n\nA vírgula após/);
+    expect(q[3].enunciado).toBe("Julgue os próximos itens, a respeito de juros.\n\nUm capital de R$ 10 mil rende juros simples de forma linear.");
+    expect(q[4].enunciado).toBe("Carlos fez um plano de previdência no banco.\n\nCom relação a essa situação hipotética, julgue o item a seguir.\n\nCarlos pode resgatar o valor aplicado.");
+  });
+
+  it("sem a situação, ficam de fora o item dela e o anterior, que a engoliu", () => {
+    const r = montar([]);
+    expect(r.questoes.map((x) => x.numero)).toEqual([1, 2, 3, 4]);
+    expect(r.semBase).toEqual([5, 6, 7]);
+    expect(pedidoApoios(prova, r.semBase)).toContain("comandos das linhas 15 falam");
+    expect(pedidoApoios(prova, r.semBase)).toContain("As questões 5, 6, 7 citam");
   });
 });
