@@ -58,15 +58,22 @@ export function criarIaSimulada(): ProvedorIA {
           textos_apoio: [],
           classificacao: extrairQuestoes(linhas.join("\n")).questoes.map((q) => ({ numero: q.numero, disciplina: q.secao ?? "Conhecimentos Gerais", assunto: "Assunto de teste", completa: true })),
         };
+      } else if ("cargos_do_edital" in props) {
+        dados = {
+          cargos_do_edital: [...usuario.matchAll(/^Cargo: (.+?)\. Requisito: (ensino (médio|superior|fundamental)[^.\n]*)/gm)].map((m) => ({
+            nome: m[1], nivel: m[3] === "médio" ? "medio" : m[3], trecho: m[2],
+          })),
+        };
       } else if ("ultimo_noticia" in props) {
         const arquivos = [...usuario.matchAll(/^(\d+) \| .*? \| .*? \| (.*?) \| .*\.pdf$/gm)].map((m) => ({ n: Number(m[1]), rotulo: m[2] }));
         const gab = (tipo: string, cargo: string) => arquivos.find((a) => a.rotulo.startsWith(`Gabarito ${tipo}`) && a.rotulo.endsWith(cargo))?.n ?? -1;
         dados = {
-          orgao: "Prefeitura de Cidade Exemplo", outros_nomes: [], ultimo_ano: 2025, ultimo_banca: "", ultimo_noticia: 0,
+          orgao: "Prefeitura de Cidade Exemplo", outros_nomes: [], ultimo_ano: 2025, ultimo_banca: "", ultimo_noticia: 0, cargos_noticias: [],
+          edital_recente: arquivos.find((a) => a.rotulo.startsWith("Edital de abertura"))?.n ?? -1,
           provas: arquivos.filter((a) => a.rotulo.startsWith("Prova objetiva")).map((a) => {
             const cargo = a.rotulo.split(" - ")[1];
             return {
-              ano: 2025, banca: "AOCP", cargo, cargo_padrao: cargo, parte: "", mesmo_cargo_pedido: usuario.includes(`Cargo pedido: "${cargo}"`),
+              ano: 2025, banca: "AOCP", cargo, cargo_padrao: cargo, nivel: "nao_informado", parte: "", mesmo_cargo_pedido: usuario.includes(`Cargo pedido: "${cargo}"`),
               caderno: a.n, gabarito_definitivo: gab("definitivo", cargo), gabarito_preliminar: gab("preliminar", cargo), edital: -1,
             };
           }),

@@ -5,15 +5,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Aviso } from "@/components/formulario";
 import { SimuladoProvasReais } from "@/components/simulados/simulado-provas-reais";
+import { EscolhaCargo } from "./escolha-cargo";
 import { calcularAnalise } from "@/lib/provas/acoes";
-import { criarConcursoRapido, descobrirProvas, importarConteudoDoEdital, importarProvaAutomatica, type LinkManual } from "@/lib/provas/automatico";
+import { criarConcursoRapido, descobrirProvas, importarConteudoDoEdital, importarProvaAutomatica, listarCargosDoEdital, type LinkManual } from "@/lib/provas/automatico";
+import { juntarCargos } from "@/lib/provas/cargos";
 import type { Descoberta, GrupoCargo, ProvaAchada } from "@/lib/provas/descobrir";
 
 type Situacao = { prova: ProvaAchada; estado: "espera" | "lendo" | "ok" | "erro"; mensagem?: string };
-type Fase = "inicio" | "procurando" | "cargo" | "baixando" | "fim";
+type Fase = "inicio" | "procurando" | "cargos" | "cargo" | "baixando" | "fim";
 
 const botao = "self-start rounded-lg bg-indigo-700 px-4 py-2.5 font-semibold text-white hover:bg-indigo-800 disabled:opacity-60";
-const anos = (g: GrupoCargo) => [...new Set(g.provas.map((p) => p.ano).filter(Boolean))].join(", ");
 const FALHOU = "A conexão falhou. Tente de novo.";
 
 /**
@@ -34,7 +35,7 @@ export function BuscaAutomatica({ concurso }: { concurso: { id: string; nome: st
   // Buscar de novo com o mesmo nome e cargo continua no concurso já criado, sem duplicar
   const criado = useRef<{ nome: string; cargo: string; id: string } | null>(null);
   const [prontas, setProntas] = useState(0);
-  const ocupado = fase === "procurando" || fase === "baixando";
+  const ocupado = fase === "procurando" || fase === "cargos" || fase === "baixando";
 
   async function procurar() {
     setErro(null);
@@ -51,14 +52,38 @@ export function BuscaAutomatica({ concurso }: { concurso: { id: string; nome: st
         setErro(r.mensagem);
         return setFase("inicio");
       }
-      const grupos = r.descoberta.grupos;
-      const meu = concurso ? grupos.find((g) => g.cargo === concurso.cargo) : null;
-      if (meu || grupos.length === 1) return baixar(meu ?? grupos[0], r.descoberta);
+      let d = r.descoberta;
+      const meu = concurso ? d.grupos.find((g) => g.cargo === concurso.cargo) : null;
+      if (meu) return baixar(meu, d);
+      if (concurso) {
+        // O cargo já está definido no cadastro: só interessam os que têm prova para baixar
+        d = { ...d, grupos: d.grupos.filter((g) => g.provas.length) };
+      } else if (d.edital) {
+        setFase("cargos");
+        const e = await listarCargosDoEdital(d.edital, d.nomesOrgao).catch(() => null);
+        if (e?.ok) d = { ...d, grupos: juntarCargos(d.grupos, e.cargos, d.edital) };
+      }
+      setAchado(d);
+      if (!d.grupos.length) {
+        setErro("Não conseguimos achar os cargos deste concurso. Veja os links abaixo ou preencha os dados do concurso.");
+        return setFase("inicio");
+      }
+      if (d.grupos.length === 1) return escolher(d.grupos[0], d);
       setFase("cargo");
     } catch {
       setErro(FALHOU);
       setFase("inicio");
     }
+  }
+
+  /** Cargo do edital sem prova achada: faz uma busca só para ele antes de desistir. */
+  async function escolher(grupo: GrupoCargo, d: Descoberta) {
+    if (grupo.provas.length) return baixar(grupo, d);
+    setFase("procurando");
+    const r = await descobrirProvas({ nome, cargo: grupo.cargo }).catch(() => null);
+    const achou = r?.ok ? r.descoberta?.grupos.find((g) => g.cargo === grupo.cargo && g.provas.length) : null;
+    if (r?.links?.length) setLinks(r.links);
+    return baixar({ ...grupo, edital: grupo.edital ?? achou?.edital ?? null, provas: achou?.provas ?? [] }, d);
   }
 
   async function baixar(grupo: GrupoCargo, d: Descoberta) {
@@ -115,7 +140,7 @@ export function BuscaAutomatica({ concurso }: { concurso: { id: string; nome: st
   }
 
   const maisNova = Math.max(0, ...itens.filter((i) => i.estado === "ok").map((i) => i.prova.ano ?? 0));
-  const faltaUltima = fase === "fim" && achado?.ultimo && achado.ultimo.ano > maisNova;
+  const faltaUltima = fase === "fim" && itens.length > 0 && achado?.ultimo && achado.ultimo.ano > maisNova;
 
   return (
     <div className="flex flex-col gap-4">
@@ -140,7 +165,7 @@ export function BuscaAutomatica({ concurso }: { concurso: { id: string; nome: st
           />
         </label>
         <button type="submit" disabled={ocupado || nome.trim().length < 2} className={botao}>
-          {fase === "procurando" ? "Procurando nos sites das bancas…" : fase === "baixando" ? "Baixando as provas…" : "Buscar provas anteriores"}
+          {fase === "procurando" ? "Procurando nos sites das bancas…" : fase === "cargos" ? "Vendo os cargos no edital…" : fase === "baixando" ? "Baixando as provas…" : "Buscar provas anteriores"}
         </button>
       </form>
 
@@ -154,25 +179,7 @@ export function BuscaAutomatica({ concurso }: { concurso: { id: string; nome: st
         </p>
       )}
 
-      {fase === "cargo" && achado && (
-        <div className="flex flex-col gap-2">
-          <p className="font-medium text-slate-900">Para qual cargo você vai estudar?</p>
-          <ul className="flex flex-col gap-2">
-            {achado.grupos.map((g) => (
-              <li key={g.cargo}>
-                <button
-                  type="button"
-                  onClick={() => void baixar(g, achado)}
-                  className="w-full rounded-lg border border-slate-300 bg-white p-3 text-left hover:border-indigo-600 hover:bg-indigo-50"
-                >
-                  <span className="block font-medium text-slate-900">{g.cargo}</span>
-                  <span className="text-sm text-slate-600">{g.provas.length} prova(s){anos(g) ? ` · ${anos(g)}` : ""}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {fase === "cargo" && achado && <EscolhaCargo grupos={achado.grupos} aoEscolher={(g) => void escolher(g, achado)} />}
 
       {conteudo && <p className="text-sm text-slate-700">{conteudo}</p>}
       {itens.length > 0 && (
@@ -193,7 +200,11 @@ export function BuscaAutomatica({ concurso }: { concurso: { id: string; nome: st
 
       {fase === "fim" && concursoId && (
         <div className="flex flex-col gap-3">
-          {prontas > 0 ? <Aviso tipo="sucesso">Pronto: {prontas} questões de provas reais, com gabarito.</Aviso> : <Aviso tipo="erro">Nenhuma questão com gabarito ficou pronta. Veja o motivo em cada prova acima.</Aviso>}
+          {prontas > 0 ? <Aviso tipo="sucesso">Pronto: {prontas} questões de provas reais, com gabarito.</Aviso> : itens.length === 0 ? (
+            <Aviso tipo="info">
+              Ainda não achamos prova deste cargo nos sites oficiais.{concurso ? "" : " O concurso foi cadastrado."} Se você tiver o PDF da prova, envie em “Provas anteriores”.
+            </Aviso>
+          ) : <Aviso tipo="erro">Nenhuma questão com gabarito ficou pronta. Veja o motivo em cada prova acima.</Aviso>}
           {faltaUltima && (
             <Aviso tipo="info">
               A prova de {achado!.ultimo!.ano} não pôde ser baixada automaticamente. Se você baixar o PDF dela, pode enviar em “Provas anteriores”.

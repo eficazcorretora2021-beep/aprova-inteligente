@@ -15,12 +15,12 @@ export default function NovoConcurso() {
       <div className="rounded-2xl border border-indigo-200 bg-white p-5">
         <h2 className="mb-1 text-lg font-semibold text-slate-900">Só com o nome</h2>
         <p className="mb-3 text-sm text-slate-600">
-          Escreva o nome do concurso, com ou sem edital aberto. Achamos o último concurso e os anteriores, baixamos as provas e os gabaritos e montamos seu simulado.
+          Escreva o nome do concurso, com ou sem edital aberto. Você escolhe nível médio ou superior e vê os cargos. Achamos o último concurso e os anteriores, baixamos as provas e os gabaritos e montamos seu simulado.
         </p>
         <BuscaAutomatica concurso={null} />
       </div>
       <h2 className="text-lg font-semibold text-slate-900">Ou preencha os dados</h2>
-      <p className="text-slate-600">Campos com * são obrigatórios. Depois de salvar, você poderá enviar o edital em PDF.</p>
+      <p className="text-slate-600">Campos com * são obrigatórios. Não sabe o cargo? Use a busca só com o nome, acima. Depois de salvar, você poderá enviar o edital em PDF.</p>
       <FormularioConcurso concursoId={null} valores={{}} hoje={hojeBrasil()} />
     </section>
   );

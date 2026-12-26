@@ -6,7 +6,7 @@ import { criarClienteServidor } from "@/lib/supabase/server";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
 import { exigirUsuario } from "@/lib/auth/sessao";
 import { hojeBrasil } from "@/lib/datas";
-import { chave } from "@/lib/edital/texto";
+import { chave, normalizarTexto } from "@/lib/edital/texto";
 import { extrairTextoPdf, sha256Hex } from "@/lib/edital/pdf";
 import { interpretarEdital } from "@/lib/edital/interpretar";
 import { lerEditalComIA } from "@/lib/edital/ler-com-ia";
@@ -23,6 +23,7 @@ import { combinarGabarito, escolherGabarito, lerGabaritos, type Gabarito } from 
 import {
   SCHEMA_DESCOBERTA, SISTEMA_DESCOBERTA, filtrarArquivos, mencionaOrgao, pedidoDescoberta, validarDescoberta, type ArquivoAchado, type Descoberta,
 } from "./descobrir";
+import { SCHEMA_CARGOS, SISTEMA_CARGOS, VERSAO_CARGOS, pedidoCargos, validarCargos, type CargoDoEdital } from "./cargos";
 import { SCHEMA_ESTRUTURA, SISTEMA_ESTRUTURA, VERSAO_ESTRUTURA, montarQuestoes, pedidoEstrutura, validarEstrutura, type ConteudoConcurso } from "./estrutura-ia";
 
 const uuid = z.uuid();
@@ -111,8 +112,34 @@ export async function descobrirProvas(dados: z.input<typeof esquemaProcura>): Pr
   });
   if (!r.ok) return { ok: false, mensagem: r.mensagem, links };
   const total = r.dados.grupos.reduce((t, g) => t + g.provas.length, 0);
+  // Sem prova, mas com cargos ou edital: a pessoa ainda pode ver os cargos e escolher um
+  if (!total && !cargo && (r.dados.grupos.length || r.dados.edital)) return { ok: true, mensagem: "Não achamos provas, mas achamos os cargos.", descoberta: r.dados, links };
   if (!total) return { ok: false, mensagem: "Não achamos provas que possam ser baixadas dos sites oficiais. Veja os links abaixo: você pode baixar o PDF e enviar aqui.", descoberta: r.dados, links };
   return { ok: true, mensagem: `Encontramos ${total} prova(s).`, descoberta: r.dados, links };
+}
+
+/** Todos os cargos do edital, com a escolaridade, para quem não sabe a qual cargo concorrer. */
+export async function listarCargosDoEdital(url: string, nomesOrgao: string[]): Promise<{ ok: boolean; cargos: CargoDoEdital[] }> {
+  const usuario = await exigirUsuario();
+  const p = z.object({ url: endereco, nomesOrgao: esquemaProva.shape.nomesOrgao }).safeParse({ url, nomesOrgao });
+  if (!p.success) return { ok: false, cargos: [] };
+  try {
+    const bytes = await baixarPdfPublico(p.data.url);
+    const leitura = await extrairTextoPdf(bytes);
+    if (leitura.status !== "concluida" || !mencionaOrgao(leitura.texto, p.data.nomesOrgao)) return { ok: false, cargos: [] };
+    const texto = normalizarTexto(leitura.texto);
+    const r = await executarIA({
+      userId: usuario.id,
+      operacao: "cargos_edital",
+      entrada: { sha: await sha256Hex(bytes), versao: VERSAO_CARGOS },
+      pedido: { sistema: SISTEMA_CARGOS, usuario: pedidoCargos(texto), schema: SCHEMA_CARGOS, maxTokens: 16_000 },
+      validar: (d) => validarCargos(d, texto),
+      validadeDias: 180,
+    });
+    return r.ok ? { ok: true, cargos: r.dados.cargos_do_edital } : { ok: false, cargos: [] };
+  } catch {
+    return { ok: false, cargos: [] };
+  }
 }
 
 // ---------------------------------------------------------------------------

@@ -12,6 +12,7 @@ export const buscaSimulada = () =>
   process.env.BUSCA_PROVEDOR === "simulado" && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?/.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
 
 const PAGINA = `<html><head><title>Concurso Prefeitura de Cidade Exemplo 2025</title></head><body>
+<a href="arquivos/edital-abertura.pdf">Edital de abertura</a>
 <h2>Provas e gabaritos 2025</h2>
 <a href="arquivos/prova-a.pdf">Prova objetiva - Auxiliar Administrativo</a>
 <a href="arquivos/gabarito-preliminar.pdf">Gabarito preliminar - Auxiliar Administrativo</a>

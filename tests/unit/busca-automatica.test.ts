@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ehPdf, extrairLinks, fonteOficial, paginaDoConcurso } from "@/lib/busca/oficiais";
 import { filtrarArquivos, mencionaOrgao, pedidoDescoberta, validarDescoberta, type ArquivoAchado } from "@/lib/provas/descobrir";
+import { chaveCargo, juntarCargos, validarCargos } from "@/lib/provas/cargos";
 import { montarQuestoes, validarEstrutura } from "@/lib/provas/estrutura-ia";
 import { extrairQuestoes, linhasDaProva } from "@/lib/provas/extrair-questoes";
 import { escolherGabarito, lerGabarito, lerGabaritos } from "@/lib/provas/gabarito";
@@ -187,10 +188,48 @@ describe("descoberta das provas", () => {
     expect(d.grupos.map((g) => g.cargo)).toEqual(["Analista Bancário"]);
   });
 
+  it("cargo citado em notícia só entra se estiver escrito nela", () => {
+    const d = validarDescoberta(resposta({ provas: [], edital_recente: 0, cargos_noticias: [
+      { cargo: "Órgão", nivel: "medio", noticia: 0 }, { cargo: "Cargo Inventado", nivel: "superior", noticia: 0 }, { cargo: "Órgão", nivel: "medio", noticia: 9 },
+    ] }), p)!;
+    expect(d.grupos).toEqual([{ cargo: "Órgão", nivel: "medio", nivelConfirmado: false, edital: null, provas: [] }]);
+    expect(d.edital).toBe(arquivos[0].url);
+    expect(validarDescoberta(resposta({ edital_recente: 2 }), p)!.edital).toBe(arquivos[0].url); // caderno não é edital
+  });
+
   it("confere se o arquivo é do órgão", () => {
     expect(mencionaOrgao("BANCO DO NORDESTE Concurso 2014", ["BNB", "Banco do Nordeste"])).toBe(true);
     expect(mencionaOrgao("PREFEITURA DE OUTRA CIDADE", ["BNB", "Banco do Nordeste"])).toBe(false);
     expect(mencionaOrgao("PREFEITURA MUNICIPAL DE CIDADE EXEMPLO", ["Prefeitura de Cidade Exemplo - PE"])).toBe(true);
     expect(mencionaOrgao("PREFEITURA MUNICIPAL DE CIDADE NOVA", ["Prefeitura de Cidade Exemplo"])).toBe(false);
+  });
+});
+
+describe("cargos do edital", () => {
+  const texto = "2.1 NÍVEL SUPERIOR\nCARGO 1: ANALISTA DE SISTEMAS\nREQUISITO: diploma de graduação de nível superior\nCARGO 2: ANALISTA BANCÁRIO 1\nREQUISITO: certificado de conclusão de\ncurso de ensino médio";
+  const lidos = validarCargos({ cargos_do_edital: [
+    { nome: "Analista de Sistemas", nivel: "superior", trecho: "diploma de graduação de nível superior" },
+    { nome: "Analista Bancário 1", nivel: "medio", trecho: "conclusão de curso de ensino médio" },
+    { nome: "Analista Bancário 1", nivel: "superior", trecho: "nível superior" },
+    { nome: "Advogado", nivel: "superior", trecho: "nível superior" },
+  ] }, texto)!;
+
+  it("descarta cargo que não está no edital e repetido", () => {
+    expect(lidos.cargos_do_edital.map((c) => [c.nome, c.nivel])).toEqual([["Analista de Sistemas", "superior"], ["Analista Bancário 1", "medio"]]);
+    expect(validarCargos(JSON.parse(JSON.stringify(lidos)), texto)).toEqual(lidos); // volta igual do cache
+    expect(validarCargos({}, texto)).toBeNull();
+  });
+
+  it("nível sem trecho que o comprove fica como não informado", () => {
+    const r = validarCargos({ cargos_do_edital: [{ nome: "Analista de Sistemas", nivel: "medio", trecho: "nível superior" }] }, texto)!;
+    expect(r.cargos_do_edital[0].nivel).toBeNull();
+  });
+
+  it("junta com os cargos que têm prova, e o edital corrige o nível", () => {
+    const prova = { nome: "x", ano: 2018, banca: null, cargo: "Analista Bancário", caderno: "https://a.gov.br/p.pdf", gabaritoDefinitivo: null, gabaritoPreliminar: null };
+    const g = juntarCargos([{ cargo: "Analista Bancário", nivel: "superior", nivelConfirmado: false, edital: null, provas: [prova] }], lidos.cargos_do_edital, "https://a.gov.br/e.pdf");
+    expect(g.map((x) => [x.cargo, x.nivel, x.nivelConfirmado, x.provas.length])).toEqual([["Analista Bancário", "medio", true, 1], ["Analista de Sistemas", "superior", true, 0]]);
+    expect(g[0].edital).toBe("https://a.gov.br/e.pdf");
+    expect(chaveCargo("CARGO 2: ANALISTA BANCÁRIO 1")).toBe("analista bancario");
   });
 });

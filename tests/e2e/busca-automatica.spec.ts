@@ -18,8 +18,11 @@ test.describe("busca automática de provas pelo nome do concurso", () => {
     await page.getByLabel("Qual é o concurso?").fill("Cidade Exemplo");
     await page.getByRole("button", { name: "Buscar provas anteriores" }).click();
 
-    // Dois cargos achados: a única pergunta é o cargo
-    await expect(page.getByText("Para qual cargo você vai estudar?")).toBeVisible({ timeout: 30_000 });
+    // Escolaridade primeiro; os cargos vêm das provas e do edital, mesmo os que não têm prova
+    await page.getByRole("button", { name: "Nível médio ou técnico (2)" }).click({ timeout: 30_000 });
+    await expect(page.getByText("Para qual cargo você vai estudar?")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Técnico em Enfermagem.*nenhuma prova achada/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Contador/ })).toHaveCount(0);
     await expect(page.getByText("Último concurso encontrado: 2025")).toBeVisible();
     await page.getByRole("button", { name: /Auxiliar Administrativo/ }).click();
 
@@ -71,9 +74,25 @@ test.describe("busca automática de provas pelo nome do concurso", () => {
 
     await page.getByLabel("Qual é o concurso?").fill("Cidade Exemplo");
     await page.getByRole("button", { name: "Buscar provas anteriores" }).click();
+    await page.getByRole("button", { name: "Nível fundamental (1)" }).click();
     await page.getByRole("button", { name: /Motorista/ }).click();
     await expect(page.getByText("O site respondeu com erro 404.")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText(/A prova de 2025 não pôde ser baixada/)).toBeVisible();
     await expect(page.getByRole("link", { name: "Abrir no site da banca" })).toBeVisible();
+  });
+
+  test("cargo de nível superior sem prova: cadastra com o conteúdo do edital e avisa", async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop");
+    await entrar(page, usuario.email, usuario.senha);
+    await page.goto("/concursos/novo");
+    await page.getByLabel("Qual é o concurso?").fill("Cidade Exemplo");
+    await page.getByRole("button", { name: "Buscar provas anteriores" }).click();
+    await page.getByRole("button", { name: "Nível superior (1)" }).click({ timeout: 30_000 });
+    await page.getByRole("button", { name: /Contador/ }).click();
+    await expect(page.getByText(/Ainda não achamos prova deste cargo/)).toBeVisible({ timeout: 30_000 });
+    const { data } = await admin.from("concursos").select("cargo, disciplinas(nome)").eq("user_id", usuario.id);
+    expect(data).toHaveLength(1);
+    expect(data![0].cargo).toBe("Contador");
+    expect(data![0].disciplinas.length).toBeGreaterThan(0);
   });
 });

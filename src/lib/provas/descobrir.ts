@@ -1,5 +1,6 @@
 import { chave } from "@/lib/edital/texto";
 import { ehPdf, type LinkPagina } from "@/lib/busca/oficiais";
+import { NIVEIS, chaveCargo, type Nivel } from "./cargos";
 
 /**
  * Descoberta das provas de um concurso a partir só do nome dele. A IA recebe uma lista
@@ -16,12 +17,21 @@ export type ProvaAchada = {
   gabaritoDefinitivo: string | null;
   gabaritoPreliminar: string | null;
 };
-export type GrupoCargo = { cargo: string; edital: string | null; provas: ProvaAchada[] };
+export type GrupoCargo = {
+  cargo: string;
+  nivel: Nivel | null;
+  /** false quando o nível foi deduzido, sem confirmação no edital. */
+  nivelConfirmado: boolean;
+  edital: string | null;
+  provas: ProvaAchada[];
+};
 export type Descoberta = {
   /** Como o órgão aparece escrito nas provas (ex.: ["BNB", "Banco do Nordeste do Brasil"]). */
   nomesOrgao: string[];
   orgao: string | null;
   ultimo: { ano: number; banca: string | null; link: string | null } | null;
+  /** Edital de abertura mais novo, para listar todos os cargos. */
+  edital: string | null;
   grupos: GrupoCargo[];
 };
 
@@ -60,6 +70,16 @@ export const SCHEMA_DESCOBERTA = {
     ultimo_ano: { type: "integer", description: "Ano da prova mais recente já aplicada, segundo os arquivos e as notícias; 0 se não souber." },
     ultimo_banca: { type: "string" },
     ultimo_noticia: { type: "integer", description: "Número da notícia que mostra isso; -1 se nenhuma." },
+    edital_recente: { type: "integer", description: "Edital de abertura mais novo desse órgão, com os cargos; -1 se não houver." },
+    cargos_noticias: {
+      type: "array",
+      description: "Cargos desse órgão citados nas notícias, com as palavras da notícia.",
+      items: {
+        type: "object",
+        properties: { cargo: { type: "string" }, nivel: { type: "string", enum: ["fundamental", "medio", "superior", "nao_informado"] }, noticia: { type: "integer" } },
+        required: ["cargo", "nivel", "noticia"],
+      },
+    },
     provas: {
       type: "array",
       items: {
@@ -69,6 +89,7 @@ export const SCHEMA_DESCOBERTA = {
           banca: { type: "string" },
           cargo: { type: "string", description: "Cargo como aparece na lista." },
           cargo_padrao: { type: "string", description: "Mesmo nome para o mesmo cargo em anos diferentes, sem número de nível (ex.: Analista Bancário)." },
+          nivel: { type: "string", enum: ["fundamental", "medio", "superior", "nao_informado"], description: "Escolaridade do cargo; técnico conta como medio." },
           parte: { type: "string", description: "Ex.: Conhecimentos Básicos; vazio se o caderno for único." },
           mesmo_cargo_pedido: { type: "boolean" },
           caderno: { type: "integer" },
@@ -76,11 +97,11 @@ export const SCHEMA_DESCOBERTA = {
           gabarito_preliminar: { type: "integer", description: "-1 se não houver." },
           edital: { type: "integer", description: "Edital de abertura do mesmo concurso; -1 se não houver." },
         },
-        required: ["ano", "banca", "cargo", "cargo_padrao", "parte", "mesmo_cargo_pedido", "caderno", "gabarito_definitivo", "gabarito_preliminar", "edital"],
+        required: ["ano", "banca", "cargo", "cargo_padrao", "nivel", "parte", "mesmo_cargo_pedido", "caderno", "gabarito_definitivo", "gabarito_preliminar", "edital"],
       },
     },
   },
-  required: ["orgao", "outros_nomes", "ultimo_ano", "ultimo_banca", "ultimo_noticia", "provas"],
+  required: ["orgao", "outros_nomes", "ultimo_ano", "ultimo_banca", "ultimo_noticia", "edital_recente", "cargos_noticias", "provas"],
 };
 
 export const SISTEMA_DESCOBERTA =
@@ -98,6 +119,7 @@ export function pedidoDescoberta(p: { nome: string; cargo: string | null; arquiv
     "- Ligue cada caderno ao gabarito do mesmo concurso, cargo e parte. Um gabarito pode servir a vários cadernos.",
     "- Não use provas discursivas, resultados nem justificativas.",
     p.cargo ? "- mesmo_cargo_pedido: verdadeiro quando o cargo é o pedido ou claramente equivalente." : "- mesmo_cargo_pedido: sempre falso.",
+    "Em edital_recente, aponte o edital de abertura mais novo desse órgão. Em cargos_noticias, liste os cargos citados nas notícias.",
     "Diga também qual foi a prova mais recente já aplicada, mesmo que o arquivo dela não esteja na lista. Concurso só previsto não conta.",
     "",
     "ARQUIVOS (número | página | texto antes do link | link | arquivo):",
@@ -126,6 +148,8 @@ export function validarDescoberta(
   };
   const ano = (v: unknown) => (int(v) >= 1980 && int(v) <= p.anoAtual ? int(v) : null);
 
+  const nivel = (v: unknown) => NIVEIS.find((n) => n === v) ?? null;
+
   const grupos = new Map<string, GrupoCargo & { pedido: boolean }>();
   const usados = new Set<string>();
   for (const item of d.provas.slice(0, 80)) {
@@ -142,8 +166,8 @@ export function validarDescoberta(
     const banca = str(x.banca, 120) || null;
     const padrao = str(x.cargo_padrao) || cargo;
     const parte = str(x.parte, 80);
-    const k = chave(padrao);
-    const g = grupos.get(k) ?? { cargo: padrao, edital: null, provas: [], pedido: false };
+    const k = chaveCargo(padrao);
+    const g = grupos.get(k) ?? { cargo: padrao, nivel: nivel(x.nivel), nivelConfirmado: false, edital: null, provas: [], pedido: false };
     g.pedido ||= x.mesmo_cargo_pedido === true;
     g.provas.push({
       nome: [`${p.nome}${a ? ` ${a}` : ""}`, cargo, parte].filter(Boolean).join(" – ").slice(0, 200),
@@ -164,7 +188,19 @@ export function validarDescoberta(
     const meus = lista.filter((g) => g.pedido);
     const recente = (g: GrupoCargo) => Math.max(0, ...g.provas.map((x) => x.ano ?? 0));
     const edital = [...meus].sort((a, b) => recente(b) - recente(a)).find((g) => g.edital)?.edital ?? null;
-    lista = [{ cargo: p.cargo, edital, provas: meus.flatMap((g) => g.provas), pedido: true }];
+    lista = [{ cargo: p.cargo, nivel: meus[0].nivel, nivelConfirmado: false, edital, provas: meus.flatMap((g) => g.provas), pedido: true }];
+  }
+  if (!p.cargo) {
+    // Cargos sem prova achada, citados nas notícias: só com o nome escrito na notícia apontada
+    for (const item of Array.isArray(d.cargos_noticias) ? d.cargos_noticias.slice(0, 80) : []) {
+      if (!item || typeof item !== "object") continue;
+      const x = item as Record<string, unknown>;
+      const cargo = str(x.cargo);
+      const n = p.noticias[int(x.noticia)];
+      if (chaveCargo(cargo).length < 3 || !n || ` ${chave(`${n.titulo} ${n.trecho}`)} `.indexOf(` ${chave(cargo)} `) < 0) continue;
+      if (lista.some((g) => chaveCargo(g.cargo) === chaveCargo(cargo))) continue;
+      lista.push({ cargo, nivel: nivel(x.nivel), nivelConfirmado: false, edital: null, provas: [], pedido: false });
+    }
   }
   const nomes = [p.nome, str(d.orgao), ...(Array.isArray(d.outros_nomes) ? d.outros_nomes.map((n) => str(n)) : [])].filter((n) => chave(n).length >= 2);
   const ultimoAno = ano(d.ultimo_ano);
@@ -176,8 +212,9 @@ export function validarDescoberta(
     nomesOrgao: [...new Set(nomes)].slice(0, 8),
     orgao: str(d.orgao) || null,
     ultimo: confirmado ? { ano: ultimoAno, banca: str(d.ultimo_banca, 120) || null, link: noticia?.url ?? null } : maisNovo ? { ano: maisNovo, banca: null, link: null } : null,
+    edital: /edital|abertura/.test(textoArquivo(d.edital_recente)) ? arq(d.edital_recente) : (lista.find((g) => g.edital)?.edital ?? null),
     grupos: lista
-      .map(({ cargo, edital, provas }) => ({ cargo, edital, provas: provas.sort((a, b) => (b.ano ?? 0) - (a.ano ?? 0)).slice(0, 12) }))
+      .map(({ cargo, nivel, nivelConfirmado, edital, provas }) => ({ cargo, nivel, nivelConfirmado, edital, provas: provas.sort((a, b) => (b.ano ?? 0) - (a.ano ?? 0)).slice(0, 12) }))
       .sort((a, b) => b.provas.length - a.provas.length || a.cargo.localeCompare(b.cargo)),
   };
 }
