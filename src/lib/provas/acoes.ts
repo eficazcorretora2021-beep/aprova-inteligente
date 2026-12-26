@@ -9,12 +9,9 @@ import { errosDoZod } from "@/lib/auth/validacao";
 import { chave } from "@/lib/edital/texto";
 import { extrairTextoPdf, sha256Hex } from "@/lib/edital/pdf";
 import { hojeBrasil } from "@/lib/datas";
-import { obterProvedorBusca, LIMITE_BUSCAS_DIA } from "@/lib/busca/config";
-import { classificarResultados, montarConsultas, type FonteClassificada } from "@/lib/busca/consultas";
-import { BuscaIndisponivel, type ResultadoBusca } from "@/lib/busca/tipos";
 import { baixarPdfPublico } from "@/lib/busca/baixar-pdf";
 import { extrairQuestoes } from "./extrair-questoes";
-import { combinarGabarito, lerGabarito, type Gabarito } from "./gabarito";
+import { combinarGabarito, escolherGabarito, lerGabaritos, type Gabarito } from "./gabarito";
 import { classificarQuestao } from "./classificar";
 import { calcularRelevancia, selecionarProvas } from "./relevancia";
 import { bancaChave } from "./banca-chave";
@@ -35,81 +32,6 @@ async function provaDoUsuario(cpId: string) {
   const supabase = await criarClienteServidor();
   const { data } = await supabase.from("concurso_provas").select("id, concurso_id, ano, link").eq("id", cpId).maybeSingle();
   return data;
-}
-
-// ---------------------------------------------------------------------------
-// Pesquisa automática
-// ---------------------------------------------------------------------------
-export type SugestaoProva = Pick<FonteClassificada, "titulo" | "url" | "dominio" | "confiabilidade" | "ehPdf" | "ano" | "banca">;
-export type ResultadoPesquisa = Resultado & { configurado: boolean; sugestoes?: SugestaoProva[] };
-
-/**
- * Pesquisa provas na web e devolve as sugestões direto para a tela.
- * Os termos do provedor de busca proíbem guardar ou criar banco de dados com os
- * resultados: nada da resposta da busca é gravado (nem cache). Só fica salvo o
- * que o candidato confirmar no formulário e o que vier do PDF oficial baixado.
- */
-export async function pesquisarProvas(concursoId: string): Promise<ResultadoPesquisa> {
-  const usuario = await exigirUsuario();
-  const concurso = await concursoDoUsuario(concursoId);
-  if (!concurso) return { ok: false, configurado: true, mensagem: "Concurso não encontrado." };
-
-  const provedor = obterProvedorBusca();
-  if (!provedor)
-    return {
-      ok: false,
-      configurado: false,
-      mensagem: "A pesquisa automática ainda não está configurada (falta a chave do serviço de busca). Você pode adicionar provas enviando o PDF.",
-    };
-
-  const admin = criarClienteAdmin();
-  const desde = new Date(Date.now() - 86_400_000).toISOString();
-  // O registro de uso guarda só contagem, custo e duração (nunca a consulta ou o resultado).
-  const { count: usadas } = await admin
-    .from("uso_ia")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", usuario.id)
-    .eq("operacao", "busca_web")
-    .gte("created_at", desde);
-
-  const resultados: ResultadoBusca[] = [];
-  let falha: string | null = null;
-  let feitas = usadas ?? 0;
-
-  for (const consulta of montarConsultas(concurso)) {
-    if (feitas >= LIMITE_BUSCAS_DIA) {
-      falha = `Limite diário de ${LIMITE_BUSCAS_DIA} pesquisas atingido. Tente amanhã ou adicione provas pelo PDF.`;
-      break;
-    }
-    const inicio = Date.now();
-    try {
-      const r = await provedor.buscar(consulta, 20);
-      feitas++;
-      resultados.push(...r);
-      await admin.from("uso_ia").insert({
-        user_id: usuario.id, operacao: "busca_web", provedor: provedor.nome,
-        custo_estimado_usd: provedor.custoPorConsultaUsd, duracao_ms: Date.now() - inicio,
-      });
-    } catch (e) {
-      const msg = e instanceof BuscaIndisponivel ? e.message : "Falha inesperada na pesquisa.";
-      await admin.from("uso_ia").insert({ user_id: usuario.id, operacao: "busca_web", provedor: provedor.nome, erro: msg, duracao_ms: Date.now() - inicio });
-      falha = msg;
-      if (e instanceof BuscaIndisponivel && !e.temporario) break;
-    }
-  }
-
-  const sugestoes: SugestaoProva[] = classificarResultados(resultados, Number(hojeBrasil().slice(0, 4)))
-    .slice(0, 15)
-    .map(({ titulo, url, dominio, confiabilidade, ehPdf, ano, banca }) => ({ titulo, url, dominio, confiabilidade, ehPdf, ano, banca }));
-
-  if (!sugestoes.length)
-    return { ok: !falha, configurado: true, sugestoes, mensagem: falha ?? "A pesquisa não encontrou provas confiáveis. Adicione provas pelo PDF, se tiver." };
-  return {
-    ok: true,
-    configurado: true,
-    sugestoes,
-    mensagem: `${sugestoes.length} sugestão(ões) para você conferir.${falha ? ` Atenção: ${falha}` : ""}`,
-  };
 }
 
 // ---------------------------------------------------------------------------
@@ -196,6 +118,24 @@ export async function removerProva(cpId: string): Promise<Resultado> {
 const TIPOS = ["prova", "gabarito_preliminar", "gabarito_definitivo"] as const;
 type TipoArquivo = (typeof TIPOS)[number];
 
+/** Escolhe, num arquivo com vários gabaritos, o do caderno já enviado (tipo e cargo). */
+async function gabaritoDaProva(cpId: string, variantes: ReturnType<typeof lerGabaritos>): Promise<Gabarito | null> {
+  const supabase = await criarClienteServidor();
+  const [{ data: cp }, { data: caderno }, { data: questoes }] = await Promise.all([
+    supabase.from("concurso_provas").select("nome, cargo").eq("id", cpId).single(),
+    supabase.from("prova_arquivos").select("storage_path").eq("concurso_prova_id", cpId).eq("tipo", "prova").eq("status_extracao", "concluida").maybeSingle(),
+    supabase.from("questoes").select("numero_na_prova").eq("concurso_prova_id", cpId),
+  ]);
+  if (!questoes?.length) return null;
+  let capa = cp?.nome ?? "";
+  if (caderno?.storage_path) {
+    const { data: arquivo } = await supabase.storage.from("provas").download(caderno.storage_path);
+    const leitura = arquivo ? await extrairTextoPdf(new Uint8Array(await arquivo.arrayBuffer())) : null;
+    if (leitura?.status === "concluida") capa = leitura.texto.slice(0, 6000);
+  }
+  return escolherGabarito(variantes, { numeros: questoes.map((q) => q.numero_na_prova ?? -1), capa, cargo: cp?.cargo });
+}
+
 async function registrarArquivo(cpId: string, tipo: TipoArquivo, nome: string, sha: string, bytes: Uint8Array, userId: string): Promise<Resultado> {
   const supabase = await criarClienteServidor();
   const admin = criarClienteAdmin();
@@ -255,10 +195,15 @@ async function registrarArquivo(cpId: string, tipo: TipoArquivo, nome: string, s
       { onConflict: "concurso_prova_id,tipo" },
     );
   } else {
-    const g = lerGabarito(leitura.texto);
-    if (!g.size) {
-      await supabase.from("prova_arquivos").upsert({ ...base, status_extracao: "falhou", erro_extracao: "Nenhuma resposta encontrada.", paginas: leitura.paginas }, { onConflict: "concurso_prova_id,tipo" });
-      return { ok: false, mensagem: "Não encontramos respostas neste gabarito." };
+    // Um arquivo pode trazer os gabaritos de vários cargos ou tipos: usar o errado é pior do que não ter
+    const variantes = lerGabaritos(leitura.texto);
+    const g = variantes.length > 1 ? await gabaritoDaProva(cpId, variantes) : (variantes[0]?.respostas ?? null);
+    if (!g?.size) {
+      const erro = variantes.length > 1
+        ? `O arquivo tem ${variantes.length} gabaritos e não deu para saber qual é o desta prova. Envie primeiro o caderno de questões e confira o cargo.`
+        : "Não encontramos respostas neste gabarito.";
+      await supabase.from("prova_arquivos").upsert({ ...base, status_extracao: "falhou", erro_extracao: erro, paginas: leitura.paginas }, { onConflict: "concurso_prova_id,tipo" });
+      return { ok: false, mensagem: erro };
     }
     await supabase.from("prova_arquivos").upsert(
       { ...base, status_extracao: "concluida", erro_extracao: null, paginas: leitura.paginas, gabarito: Object.fromEntries(g) },
@@ -354,8 +299,9 @@ async function classificarQuestoesDoConcurso(concursoId: string) {
     .from("questoes")
     .select("id, enunciado, alternativas, disciplina_chave")
     .in("concurso_prova_id", cps.map((c) => c.id));
-  const { data: manuais } = await supabase.from("questao_assuntos").select("questao_id").eq("concurso_id", concursoId).eq("metodo", "usuario");
-  const fixas = new Set((manuais ?? []).map((m) => m.questao_id));
+  const { data: manuais } = await supabase.from("questao_assuntos").select("questao_id, metodo, assunto_id").eq("concurso_id", concursoId).in("metodo", ["usuario", "ia"]);
+  // A classificação da IA vale mais que a por palavras, enquanto o assunto dela existir
+  const fixas = new Set((manuais ?? []).filter((m) => m.metodo === "usuario" || m.assunto_id).map((m) => m.questao_id));
   const refsA = (assuntos ?? []).map((a) => ({ id: a.id, nome: a.nome, disciplinaId: a.disciplina_id }));
 
   const linhas = (questoes ?? [])

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { criarClienteServidor } from "@/lib/supabase/server";
 import { exigirUsuario } from "@/lib/auth/sessao";
-import { PesquisarProvas } from "@/components/provas/pesquisar-provas";
+import { BuscaAutomatica } from "@/components/provas/busca-automatica";
 import { FormularioProva } from "@/components/provas/formulario-prova";
 import { AcoesProva } from "@/components/provas/acoes-prova";
 import { Aviso } from "@/components/formulario";
@@ -12,6 +12,9 @@ import { META_PROVAS } from "@/lib/provas/relevancia";
 export const metadata: Metadata = { title: "Provas anteriores | Aprova Inteligente" };
 
 const ROTULO_ARQUIVO: Record<string, string> = { prova: "Caderno", gabarito_preliminar: "Gabarito preliminar", gabarito_definitivo: "Gabarito definitivo" };
+
+// Baixar e organizar uma prova com IA (ação desta página) pode passar de 1 minuto
+export const maxDuration = 300;
 
 export default async function PaginaProvas({ params }: PageProps<"/concursos/[id]/provas">) {
   const usuario = await exigirUsuario();
@@ -41,11 +44,11 @@ export default async function PaginaProvas({ params }: PageProps<"/concursos/[id
       </div>
 
       <div className="rounded-2xl border border-slate-200 bg-white p-5">
-        <h2 className="mb-2 text-lg font-semibold text-slate-900">Pesquisa automática</h2>
+        <h2 className="mb-2 text-lg font-semibold text-slate-900">Busca automática</h2>
         <p className="mb-3 text-sm text-slate-600">
-          Procura provas em sites de bancas, órgãos públicos e repositórios gratuitos. Os resultados aparecem como sugestões para você conferir; nada entra na análise sem sua confirmação.
+          Achamos as provas deste concurso em todos os anos, nos sites das bancas, e já baixamos os cadernos e os gabaritos.
         </p>
-        <PesquisarProvas concursoId={id} userId={usuario.id} padrao={{ orgao: c.orgao, cargo: c.cargo }} />
+        <BuscaAutomatica concurso={{ id: c.id, nome: c.orgao || c.nome, cargo: c.cargo }} />
       </div>
 
       {candidatas.length > 0 && (

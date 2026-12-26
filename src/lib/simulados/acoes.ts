@@ -23,6 +23,8 @@ const esquemaCriar = z
     tipo: z.enum(["assunto", "disciplina", "conjunto", "completo"]),
     disciplinaIds: z.array(uuid).max(50).default([]),
     assuntoId: uuid.nullable().default(null),
+    /** Só questões de provas reais, na proporção em que caíram; sem gerar nada com IA. */
+    somenteOficiais: z.boolean().default(false),
     total: z.number().int().min(LIMITES_SIMULADO.minimo).max(LIMITES_SIMULADO.maximo).nullable().default(null),
   })
   .refine((d) => d.tipo !== "assunto" || d.assuntoId, { message: "Escolha o assunto." })
@@ -38,7 +40,7 @@ export async function criarSimulado(dados: z.input<typeof esquemaCriar>): Promis
   const usuario = await exigirUsuario();
   const p = esquemaCriar.safeParse(dados);
   if (!p.success) return { ok: false, mensagem: p.error.issues[0]?.message ?? "Dados inválidos." };
-  const { concursoId, tipo } = p.data;
+  const { concursoId, tipo, somenteOficiais } = p.data;
   const supabase = await criarClienteServidor();
   const { data: c } = await supabase.from("concursos").select("id, banca_nome, data_prova").eq("id", concursoId).maybeSingle();
   if (!c) return { ok: false, mensagem: "Concurso não encontrado." };
@@ -65,7 +67,17 @@ export async function criarSimulado(dados: z.input<typeof esquemaCriar>): Promis
     escolhidas = disciplinas.filter((d) => ids.has(d.id));
     if (escolhidas.length !== ids.size) return { ok: false, mensagem: "Disciplina não encontrada." };
   }
-  const totalPedido = p.data.total ?? (tipo === "completo" ? null : LIMITES_SIMULADO.padrao[tipo]);
+  const reais = somenteOficiais ? await oficiaisPorAssunto(supabase, concursoId) : null;
+  if (reais) {
+    assuntosEscopo = assuntosEscopo.filter((a) => reais.has(a.id));
+    const porDisciplina = new Map<string, number>();
+    for (const a of assuntosEscopo) porDisciplina.set(a.disciplina_id, (porDisciplina.get(a.disciplina_id) ?? 0) + reais.get(a.id)!);
+    // A quantidade de cada disciplina segue o que caiu nas provas guardadas
+    escolhidas = escolhidas.filter((d) => porDisciplina.has(d.id)).map((d) => ({ ...d, qtd_questoes_prevista: porDisciplina.get(d.id)! }));
+    if (!escolhidas.length) return { ok: false, mensagem: "Ainda não há questões de provas reais com gabarito neste concurso. Busque as provas anteriores primeiro." };
+  }
+  const disponiveis = reais ? escolhidas.reduce((t, d) => t + (d.qtd_questoes_prevista ?? 0), 0) : Infinity;
+  const totalPedido = reais ? Math.min(disponiveis, p.data.total ?? LIMITES_SIMULADO.padrao[tipo]) : p.data.total ?? (tipo === "completo" ? null : LIMITES_SIMULADO.padrao[tipo]);
   let dist = distribuirSimulado(
     escolhidas.map((d) => ({ id: d.id, nome: d.nome, peso: d.peso === null ? null : Number(d.peso), prevista: d.qtd_questoes_prevista })),
     totalPedido,
@@ -89,7 +101,8 @@ export async function criarSimulado(dados: z.input<typeof esquemaCriar>): Promis
     const qtd = dist.porDisciplina.get(d.id) ?? 0;
     if (!qtd) continue;
     const doDisc = assuntosEscopo.filter((a) => a.disciplina_id === d.id);
-    const porAssunto = distribuirAssuntos(qtd, doDisc.map((a) => ({ id: a.id, prioridade: prioridade.get(a.id) ?? 0.5 })));
+    const porAssunto = distribuirAssuntos(qtd, doDisc.map((a) => ({ id: a.id, prioridade: reais ? reais.get(a.id)! : (prioridade.get(a.id) ?? 0.5) })));
+    const candidatas = async (ctx: ContextoQuestoes) => (await candidatasDoAssunto(ctx)).filter((q) => !somenteOficiais || q.origem === "oficial");
     const contexto = (a: (typeof doDisc)[number]): ContextoQuestoes => {
       const x = desemp.get(a.id);
       return {
@@ -106,15 +119,15 @@ export async function criarSimulado(dados: z.input<typeof esquemaCriar>): Promis
         continue;
       }
       const ctx = contexto(a);
-      let ids = selecionarBateria(await candidatasDoAssunto(ctx), { permitirRepetidas: false, excluir: usadas }).slice(0, n);
-      if (ids.length < n && chamadasIA < LIMITES_SIMULADO.chamadasIA) {
+      let ids = selecionarBateria(await candidatas(ctx), { permitirRepetidas: false, excluir: usadas }).slice(0, n);
+      if (!somenteOficiais && ids.length < n && chamadasIA < LIMITES_SIMULADO.chamadasIA) {
         chamadasIA++;
         const g = await gerarQuestoesIA(ctx, usuario.id);
         if (g.erro) avisoIA = g.erro;
-        ids = selecionarBateria(await candidatasDoAssunto(ctx), { permitirRepetidas: false, excluir: usadas }).slice(0, n);
+        ids = selecionarBateria(await candidatas(ctx), { permitirRepetidas: false, excluir: usadas }).slice(0, n);
       }
       // Último recurso: questões já respondidas antes (as mais antigas primeiro)
-      if (ids.length < n) ids = selecionarBateria(await candidatasDoAssunto(ctx), { permitirRepetidas: true, excluir: usadas }).slice(0, n);
+      if (ids.length < n) ids = selecionarBateria(await candidatas(ctx), { permitirRepetidas: true, excluir: usadas }).slice(0, n);
       for (const id of ids) {
         usadas.add(id);
         questoes.push({ questao_id: id, assunto_id: a.id, disciplinaOrdem: d.ordem });
@@ -125,7 +138,7 @@ export async function criarSimulado(dados: z.input<typeof esquemaCriar>): Promis
     // Completa com outros assuntos da mesma disciplina, sem gerar mais IA
     for (const a of sobras) {
       if (faltamNaDisciplina <= 0) break;
-      const ids = selecionarBateria(await candidatasDoAssunto(contexto(a)), { permitirRepetidas: false, excluir: usadas }).slice(0, faltamNaDisciplina);
+      const ids = selecionarBateria(await candidatas(contexto(a)), { permitirRepetidas: false, excluir: usadas }).slice(0, faltamNaDisciplina);
       for (const id of ids) {
         usadas.add(id);
         questoes.push({ questao_id: id, assunto_id: a.id, disciplinaOrdem: d.ordem });
@@ -153,6 +166,7 @@ export async function criarSimulado(dados: z.input<typeof esquemaCriar>): Promis
         total_montado: questoes.length,
         disciplinas: escolhidas.map((d) => ({ id: d.id, nome: d.nome, previstas: dist.porDisciplina.get(d.id) ?? 0 })),
         assunto_id: p.data.assuntoId,
+        somente_oficiais: somenteOficiais,
         faltaram,
         aviso_ia: avisoIA ?? null,
       },
@@ -176,6 +190,22 @@ export async function criarSimulado(dados: z.input<typeof esquemaCriar>): Promis
       ? `Simulado criado com ${questoes.length} de ${dist.total} questões: faltaram questões disponíveis em ${faltaram.map((f) => f.disciplina).join(", ")}.`
       : `Simulado criado com ${questoes.length} questões.`,
   };
+}
+
+/** Quantas questões reais, com gabarito válido, há em cada assunto do concurso. */
+async function oficiaisPorAssunto(supabase: Awaited<ReturnType<typeof criarClienteServidor>>, concursoId: string) {
+  const { data } = await supabase
+    .from("questao_assuntos")
+    .select("assunto_id, questoes!inner(origem, gabarito, gabarito_status)")
+    .eq("concurso_id", concursoId)
+    .not("assunto_id", "is", null)
+    .eq("questoes.origem", "oficial")
+    .not("questoes.gabarito", "is", null)
+    .neq("questoes.gabarito_status", "anulada")
+    .limit(5000);
+  const m = new Map<string, number>();
+  for (const q of data ?? []) m.set(q.assunto_id!, (m.get(q.assunto_id!) ?? 0) + 1);
+  return m;
 }
 
 const esquemaResposta = z.object({

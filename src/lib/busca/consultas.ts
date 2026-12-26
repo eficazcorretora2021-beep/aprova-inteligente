@@ -2,26 +2,22 @@ import { chave } from "@/lib/edital/texto";
 import { sugerirBanca, BANCAS } from "@/lib/edital/banca";
 import type { ResultadoBusca } from "./tipos";
 
-export type DadosConcursoBusca = { cargo: string; orgao: string | null; banca_nome: string | null; estado: string | null };
-
-/** Monta poucas consultas objetivas (economia: cada consulta tem custo). */
-export function montarConsultas(c: DadosConcursoBusca): string[] {
-  const cargo = c.cargo.trim();
-  const orgao = c.orgao?.trim();
-  const banca = c.banca_nome?.trim();
-  const lista = [
-    orgao ? `prova "${cargo}" "${orgao}" gabarito` : `prova "${cargo}" concurso gabarito`,
-    banca ? `${banca} prova ${cargo} gabarito pdf` : null,
-    orgao ? `concurso ${orgao} provas anteriores ${cargo}` : null,
-  ].filter((x): x is string => Boolean(x));
-  return [...new Set(lista)].slice(0, 3);
+/** Busca automática: a partir só do nome do concurso, com ou sem cargo (3 consultas). */
+export function consultasAutomaticas(nome: string, cargo: string | null): { texto: string; bancas: boolean }[] {
+  const alvo = [nome.trim(), cargo?.trim()].filter(Boolean).join(" ");
+  return [
+    { texto: `concurso ${alvo} prova objetiva caderno de questões gabarito definitivo`, bancas: true },
+    { texto: `concurso público ${nome.trim()} página do concurso edital provas gabaritos`, bancas: true },
+    { texto: `último concurso ${nome.trim()} ano banca organizadora provas anteriores gabarito`, bancas: false },
+  ];
 }
 
-const DOMINIOS_BANCAS = [
+export const DOMINIOS_BANCAS = [
   "cebraspe.org.br", "fgv.br", "concursosfcc.com.br", "vunesp.com.br", "cesgranrio.org.br", "ibfc.org.br",
   "idecan.org.br", "institutoaocp.org.br", "quadrix.org.br", "iades.com.br", "fundatec.org.br", "consulplan.net",
   "ibade.org.br", "objetivas.com.br", "fepese.org.br", "institutoaccess.org.br", "selecon.org.br", "funrio.org.br",
-  "comperve.ufrn.br",
+  "comperve.ufrn.br", "cespe.unb.br", "institutoconsulplan.org.br", "fsaduconcursos.org.br", "aocp.com.br", "legalleconcursos.com.br",
+  "fundep.br", "gestaodeconcursos.com.br", "avalia.org.br", "nucepe.uespi.br",
 ];
 const REPOSITORIOS_PUBLICOS = ["pciconcursos.com.br"];
 // Sites que exigem assinatura para ver as provas: não são recomendados como fonte gratuita

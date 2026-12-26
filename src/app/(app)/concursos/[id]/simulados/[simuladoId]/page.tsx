@@ -14,7 +14,7 @@ import { BotaoReportar } from "@/components/bateria/acoes-bateria";
 export const metadata: Metadata = { title: "Simulado | Aprova Inteligente" };
 
 type Questao = QuestaoComOrigem & { id: string; enunciado: string; tipo: string; alternativas: { letra: string; texto: string }[] | null };
-type Configuracao = { total_pedido?: number; total_montado?: number; faltaram?: { disciplina: string; faltam: number }[]; aviso_ia?: string | null };
+type Configuracao = { total_pedido?: number; total_montado?: number; faltaram?: { disciplina: string; faltam: number }[]; aviso_ia?: string | null; somente_oficiais?: boolean };
 
 export default async function PaginaSimulado({ params, searchParams }: PageProps<"/concursos/[id]/simulados/[simuladoId]">) {
   await exigirUsuario();
@@ -50,7 +50,7 @@ export default async function PaginaSimulado({ params, searchParams }: PageProps
     <div>
       <Link href={`/concursos/${id}/simulados`} className="text-sm text-indigo-700 underline">← Simulados de {nomeConcurso}</Link>
       <h1 className="mt-1 text-2xl font-semibold text-slate-900">{ROTULO_TIPO_SIMULADO[s.tipo]}</h1>
-      <p className="text-slate-600">{total} questões{s.distribuicao_estimada ? " · distribuição estimada (o edital não informa a quantidade por disciplina)" : " · distribuição do edital"}</p>
+      <p className="text-slate-600">{total} questões{(s.configuracao as Configuracao | null)?.somente_oficiais ? " de provas anteriores, na proporção em que caíram" : s.distribuicao_estimada ? " · distribuição estimada (o edital não informa a quantidade por disciplina)" : " · distribuição do edital"}</p>
     </div>
   );
 

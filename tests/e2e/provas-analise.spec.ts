@@ -22,10 +22,6 @@ test.describe("provas anteriores e análise de incidência", () => {
     await page.getByRole("link", { name: "Provas anteriores" }).click();
     await expect(page.getByRole("heading", { name: "Provas anteriores" })).toBeVisible();
 
-    // Sem chave de busca configurada, a pesquisa avisa em vez de fingir resultados
-    await page.getByRole("button", { name: /Pesquisar provas/ }).click();
-    await expect(page.getByText("A pesquisa automática ainda não está configurada")).toBeVisible();
-
     // Análise antes de ter provas: usa só o edital e avisa
     await page.goto(`/concursos/${concursoId}/analise`);
     await page.getByRole("button", { name: "Calcular análise" }).click();

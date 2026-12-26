@@ -1,6 +1,7 @@
 import "server-only";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { baixarSimulado, buscaSimulada } from "./simulado";
 import { TAMANHO_MAX_EDITAL, validarArquivoPdf } from "@/lib/edital/pdf";
 
 /** Bloqueia endereços internos (proteção contra SSRF). */
@@ -28,20 +29,26 @@ async function urlSegura(bruta: string): Promise<URL> {
   return u;
 }
 
-/** Baixa um PDF público (até 20 MB), seguindo no máximo 3 redirecionamentos. */
-export async function baixarPdfPublico(endereco: string): Promise<Uint8Array> {
+async function baixar(endereco: string, aceita: string, limite: number): Promise<{ bytes: Uint8Array; url: string; tipo: string }> {
+  if (buscaSimulada()) {
+    const simulado = await baixarSimulado(endereco);
+    if (simulado) return simulado;
+  }
   let atual = await urlSegura(endereco);
   for (let salto = 0; salto < 4; salto++) {
-    const resp = await fetch(atual, { redirect: "manual", signal: AbortSignal.timeout(20_000), headers: { Accept: "application/pdf" } });
+    const resp = await fetch(atual, { redirect: "manual", signal: AbortSignal.timeout(20_000), headers: { Accept: aceita } });
     if (resp.status >= 300 && resp.status < 400) {
       const destino = resp.headers.get("location");
       if (!destino) break;
-      atual = await urlSegura(new URL(destino, atual).toString());
+      const proximo = new URL(destino, atual);
+      // Alguns sites redirecionam de https para http no mesmo endereço: continua em https
+      if (atual.protocol === "https:" && proximo.protocol === "http:" && proximo.hostname === atual.hostname) proximo.protocol = "https:";
+      atual = await urlSegura(proximo.toString());
       continue;
     }
     if (!resp.ok || !resp.body) throw new Error(`O site respondeu com erro ${resp.status}.`);
-    const tamanho = Number(resp.headers.get("content-length") ?? 0);
-    if (tamanho > TAMANHO_MAX_EDITAL) throw new Error("O arquivo passa de 20 MB.");
+    const grande = `O arquivo passa de ${Math.round(limite / 1024 / 1024)} MB.`;
+    if (Number(resp.headers.get("content-length") ?? 0) > limite) throw new Error(grande);
 
     const partes: Uint8Array[] = [];
     let total = 0;
@@ -50,9 +57,9 @@ export async function baixarPdfPublico(endereco: string): Promise<Uint8Array> {
       const { done, value } = await leitor.read();
       if (done) break;
       total += value.byteLength;
-      if (total > TAMANHO_MAX_EDITAL) {
+      if (total > limite) {
         await leitor.cancel();
-        throw new Error("O arquivo passa de 20 MB.");
+        throw new Error(grande);
       }
       partes.push(value);
     }
@@ -62,9 +69,28 @@ export async function baixarPdfPublico(endereco: string): Promise<Uint8Array> {
       bytes.set(p, pos);
       pos += p.byteLength;
     }
-    const invalido = validarArquivoPdf(bytes);
-    if (invalido) throw new Error("O link não aponta para um PDF. Abra o link, baixe a prova e envie o arquivo manualmente.");
-    return bytes;
+    return { bytes, url: atual.toString(), tipo: resp.headers.get("content-type") ?? "" };
   }
   throw new Error("Redirecionamentos demais.");
+}
+
+/** Baixa um PDF público (até 20 MB), seguindo no máximo 3 redirecionamentos. */
+export async function baixarPdfPublico(endereco: string): Promise<Uint8Array> {
+  const { bytes } = await baixar(endereco, "application/pdf", TAMANHO_MAX_EDITAL);
+  if (validarArquivoPdf(bytes)) throw new Error("O link não aponta para um PDF. Abra o link, baixe a prova e envie o arquivo manualmente.");
+  return bytes;
+}
+
+/** Baixa uma página pública (até 3 MB) e devolve o HTML e o endereço final. */
+export async function baixarPaginaPublica(endereco: string): Promise<{ html: string; url: string }> {
+  const { bytes, url, tipo } = await baixar(endereco, "text/html", 3 * 1024 * 1024);
+  const inicio = new TextDecoder("latin1").decode(bytes.subarray(0, 2048));
+  const charset = (tipo.match(/charset=([\w-]+)/i) ?? inicio.match(/charset=["']?([\w-]+)/i))?.[1] ?? "utf-8";
+  let leitor: TextDecoder;
+  try {
+    leitor = new TextDecoder(charset);
+  } catch {
+    leitor = new TextDecoder("utf-8");
+  }
+  return { html: leitor.decode(bytes), url };
 }

@@ -1,4 +1,5 @@
 import type { ProvedorIA } from "./tipos";
+import { extrairQuestoes } from "@/lib/provas/extrair-questoes";
 import { extrairConteudoProgramatico } from "@/lib/edital/conteudo-programatico";
 import { detectarDataProva } from "@/lib/edital/data-prova";
 
@@ -50,6 +51,25 @@ export function criarIaSimulada(): ProvedorIA {
           data_prova: data.confianca === "alta" || data.confianca === "media" ? (data.data ?? "") : "",
           trecho_data: data.confianca === "alta" || data.confianca === "media" ? (data.trecho ?? "") : "",
           banca: "",
+        };
+      } else if ("textos_apoio" in props) {
+        const linhas = (usuario.split("PROVA (linha: texto):\n")[1] ?? "").split("\n").map((l) => l.replace(/^\d+: /, ""));
+        dados = {
+          textos_apoio: [],
+          classificacao: extrairQuestoes(linhas.join("\n")).questoes.map((q) => ({ numero: q.numero, disciplina: q.secao ?? "Conhecimentos Gerais", assunto: "Assunto de teste", completa: true })),
+        };
+      } else if ("ultimo_noticia" in props) {
+        const arquivos = [...usuario.matchAll(/^(\d+) \| .*? \| .*? \| (.*?) \| .*\.pdf$/gm)].map((m) => ({ n: Number(m[1]), rotulo: m[2] }));
+        const gab = (tipo: string, cargo: string) => arquivos.find((a) => a.rotulo.startsWith(`Gabarito ${tipo}`) && a.rotulo.endsWith(cargo))?.n ?? -1;
+        dados = {
+          orgao: "Prefeitura de Cidade Exemplo", outros_nomes: [], ultimo_ano: 2025, ultimo_banca: "", ultimo_noticia: 0,
+          provas: arquivos.filter((a) => a.rotulo.startsWith("Prova objetiva")).map((a) => {
+            const cargo = a.rotulo.split(" - ")[1];
+            return {
+              ano: 2025, banca: "AOCP", cargo, cargo_padrao: cargo, parte: "", mesmo_cargo_pedido: usuario.includes(`Cargo pedido: "${cargo}"`),
+              caderno: a.n, gabarito_definitivo: gab("definitivo", cargo), gabarito_preliminar: gab("preliminar", cargo), edital: -1,
+            };
+          }),
         };
       } else if ("tipo_erro" in props) {
         dados = {

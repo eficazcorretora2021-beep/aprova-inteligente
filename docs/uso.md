@@ -3,7 +3,7 @@
 1. **Criar conta:** em "Criar conta", com nome, e-mail e senha, e depois confirmar pelo e-mail.
 2. **Cadastrar o concurso:** em "Cadastrar concurso", com nome, cargo, banca, data da prova (se houver), horas por dia, dias da semana e data de início. Você pode ter vários concursos; cada um tem o seu plano.
 3. **Enviar o edital (PDF):** o sistema lê a data da prova e o conteúdo programático. Confira e corrija as disciplinas e os assuntos antes de salvar.
-4. **Provas anteriores:** em "Provas anteriores", pesquise na internet (se configurado) ou envie PDFs de provas e gabaritos. Em "Análise de incidência" você vê o que mais cai. Frequência passada não garante cobrança futura.
+4. **Provas anteriores:** em "Provas anteriores", escreva só o nome do concurso (ex.: BNB) e clique em "Buscar provas anteriores". O sistema acha as provas de todos os anos nos sites das bancas, baixa cadernos e gabaritos e deixa pronto um simulado só com questões reais. Dá para começar por aí, sem edital, em "Cadastrar concurso". Quando um arquivo não puder ser baixado, o sistema avisa e você pode enviar o PDF. Em "Análise de incidência" você vê o que mais cai. Frequência passada não garante cobrança futura.
 5. **Diagnóstico:** diga como você se avalia em cada disciplina e, se houver questões com gabarito, responda algumas.
 6. **Plano de estudos:** clique em "Gerar plano de estudos".
    - Cada assunto do dia tem 10 questões.

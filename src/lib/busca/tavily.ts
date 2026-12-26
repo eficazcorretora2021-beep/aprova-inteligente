@@ -14,13 +14,14 @@ export function criarTavily(chave: string, fetcher: typeof fetch = fetch, espera
   return {
     nome: "tavily",
     custoPorConsultaUsd: 0, // plano gratuito; o limite diário protege a cota mensal
-    async buscar(consulta, limite) {
+    async buscar(consulta, limite, dominios) {
       const corpo = JSON.stringify({
         query: consulta,
         max_results: Math.min(20, limite),
         search_depth: "basic",
         topic: "general",
         country: "brazil",
+        ...(dominios?.length ? { include_domains: dominios } : {}),
       });
       let ultimoErro: BuscaIndisponivel | null = null;
       for (let tentativa = 0; tentativa < 3; tentativa++) {
