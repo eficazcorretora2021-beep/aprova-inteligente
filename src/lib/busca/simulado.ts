@@ -26,7 +26,7 @@ export function criarBuscaSimulada(): ProvedorBusca {
     custoPorConsultaUsd: 0,
     async buscar(consulta) {
       if (!/cidade exemplo/i.test(consulta)) return [];
-      return [{ titulo: "Concurso Prefeitura de Cidade Exemplo 2025", url: `https://${SITE_SIMULADO}/concursos/exemplo/`, trecho: "Provas aplicadas em 2025 e gabaritos" }];
+      return [{ titulo: "Concurso Prefeitura de Cidade Exemplo 2025", url: `https://${SITE_SIMULADO}/concursos/exemplo/`, trecho: "Provas aplicadas em 2025 e gabaritos. Em 2019 a banca foi a Banca Exemplo." }];
     },
   };
 }

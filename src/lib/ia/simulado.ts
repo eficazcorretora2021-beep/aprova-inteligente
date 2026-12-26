@@ -58,6 +58,8 @@ export function criarIaSimulada(): ProvedorIA {
           textos_apoio: [],
           classificacao: extrairQuestoes(linhas.join("\n")).questoes.map((q) => ({ numero: q.numero, disciplina: q.secao ?? "Conhecimentos Gerais", assunto: "Assunto de teste", completa: true })),
         };
+      } else if ("concursos_passados" in props) {
+        dados = { nome_orgao: usuario.match(/Concurso pedido: "([^"]+)"/)?.[1] ?? "", outros_nomes: [], concursos_passados: [{ ano: 2025, banca: "AOCP", site: -1 }, { ano: 2019, banca: "Banca Exemplo", site: -1 }] };
       } else if ("cargos_do_edital" in props) {
         dados = {
           cargos_do_edital: [...usuario.matchAll(/^Cargo: (.+?)\. Requisito: (ensino (médio|superior|fundamental)[^.\n]*)/gm)].map((m) => ({

@@ -52,7 +52,7 @@ export function criarTavily(chave: string, fetcher: typeof fetch = fetch, espera
         const dados = (await resp.json()) as RespostaTavily;
         return (dados.results ?? [])
           .filter((r) => r.url && r.title)
-          .map<ResultadoBusca>((r) => ({ titulo: r.title!, url: r.url!, trecho: (r.content ?? "").slice(0, 300) }));
+          .map<ResultadoBusca>((r) => ({ titulo: r.title!, url: r.url!, trecho: (r.content ?? "").slice(0, 700) }));
       }
       throw ultimoErro ?? new BuscaIndisponivel("Falha na busca.", true);
     },

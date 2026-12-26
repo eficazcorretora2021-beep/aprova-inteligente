@@ -80,7 +80,7 @@ export function BuscaAutomatica({ concurso }: { concurso: { id: string; nome: st
   async function escolher(grupo: GrupoCargo, d: Descoberta) {
     if (grupo.provas.length) return baixar(grupo, d);
     setFase("procurando");
-    const r = await descobrirProvas({ nome, cargo: grupo.cargo }).catch(() => null);
+    const r = await descobrirProvas({ nome, cargo: grupo.cargo, orgao: d.orgao ?? nome }).catch(() => null);
     const achou = r?.ok ? r.descoberta?.grupos.find((g) => g.cargo === grupo.cargo && g.provas.length) : null;
     if (r?.links?.length) setLinks(r.links);
     return baixar({ ...grupo, edital: grupo.edital ?? achou?.edital ?? null, provas: achou?.provas ?? [] }, d);
@@ -139,8 +139,8 @@ export function BuscaAutomatica({ concurso }: { concurso: { id: string; nome: st
     router.refresh();
   }
 
-  const maisNova = Math.max(0, ...itens.filter((i) => i.estado === "ok").map((i) => i.prova.ano ?? 0));
-  const faltaUltima = fase === "fim" && itens.length > 0 && achado?.ultimo && achado.ultimo.ano > maisNova;
+  const baixados = new Set(itens.filter((i) => i.estado === "ok").map((i) => i.prova.ano));
+  const faltam = fase === "fim" && itens.length > 0 && achado ? achado.passados.filter((c) => !baixados.has(c.ano)).slice(0, 6) : [];
 
   return (
     <div className="flex flex-col gap-4">
@@ -205,9 +205,9 @@ export function BuscaAutomatica({ concurso }: { concurso: { id: string; nome: st
               Ainda não achamos prova deste cargo nos sites oficiais.{concurso ? "" : " O concurso foi cadastrado."} Se você tiver o PDF da prova, envie em “Provas anteriores”.
             </Aviso>
           ) : <Aviso tipo="erro">Nenhuma questão com gabarito ficou pronta. Veja o motivo em cada prova acima.</Aviso>}
-          {faltaUltima && (
+          {faltam.length > 0 && (
             <Aviso tipo="info">
-              A prova de {achado!.ultimo!.ano} não pôde ser baixada automaticamente. Se você baixar o PDF dela, pode enviar em “Provas anteriores”.
+              Sem prova baixada para este cargo: {faltam.map((c) => `${c.ano}${c.banca ? ` (${c.banca})` : ""}`).join(", ")}. O cargo pode não ter existido nesse ano ou o site da banca não liberou o arquivo. Se você tiver o PDF, envie em “Provas anteriores”.
             </Aviso>
           )}
           {prontas > 0 && <SimuladoProvasReais concursoId={concursoId} />}
@@ -216,7 +216,7 @@ export function BuscaAutomatica({ concurso }: { concurso: { id: string; nome: st
       )}
 
       {links.length > 0 && (fase === "fim" || erro) && (
-        <details open={Boolean(erro) || Boolean(faltaUltima)} className="text-sm">
+        <details open={Boolean(erro) || faltam.length > 0} className="text-sm">
           <summary className="cursor-pointer font-medium text-indigo-700">Outros links sobre este concurso</summary>
           <ul className="mt-2 flex flex-col gap-1.5">
             {links.map((l) => (
