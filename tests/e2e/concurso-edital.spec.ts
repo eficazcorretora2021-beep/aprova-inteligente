@@ -74,6 +74,7 @@ test.describe("cadastro do concurso e leitura do edital", () => {
     await expect(page.getByText("8 assunto(s) · 15 questões")).toBeVisible();
 
     // Reenviar o mesmo arquivo não reprocessa
+    await page.getByRole("button", { name: "É deste mesmo concurso" }).click();
     await page.getByLabel("Arquivo do edital (PDF, até 20 MB)").setInputFiles(`${PDFS}/edital-valido.pdf`);
     await page.getByRole("button", { name: "Enviar e ler edital" }).click();
     await page.waitForURL(/\/conteudo$/);
@@ -112,8 +113,8 @@ test.describe("cadastro do concurso e leitura do edital", () => {
     await expect(page.getByText("15/06/2030")).toBeVisible();
 
     await page.getByRole("link", { name: "Aprova Inteligente" }).click();
-    await expect(page.getByRole("link", { name: /Concurso A/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: /Concurso B.*15\/06\/2030/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Abrir Concurso A" })).toBeVisible();
+    await expect(page.getByRole("listitem").filter({ hasText: "Concurso B" })).toContainText("15/06/2030");
   });
 
   test("outra pessoa não abre o concurso pelo endereço", async ({ page, browser }, info) => {

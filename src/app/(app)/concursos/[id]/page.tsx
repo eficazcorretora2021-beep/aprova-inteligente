@@ -76,7 +76,7 @@ export default async function PaginaConcurso({ params }: PageProps<"/concursos/[
         ) : (
           <p className="mb-4 text-sm text-slate-600">Envie o edital em PDF para o sistema organizar as disciplinas e encontrar a data da prova.</p>
         )}
-        <EnvioEdital concursoId={id} userId={usuario.id} />
+        <EnvioEdital concursoId={id} userId={usuario.id} nomeConcurso={c.nome} temEdital={Boolean(editais?.some((e) => e.status_extracao === "concluida"))} />
         {c.link_edital && (
           <p className="mt-3 text-sm">
             <a href={c.link_edital} target="_blank" rel="noopener noreferrer" className="text-indigo-700 underline">Abrir link oficial do edital</a>
