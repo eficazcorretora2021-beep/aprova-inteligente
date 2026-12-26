@@ -6,7 +6,7 @@ import { extrairQuestoes, linhasDaProva, type QuestaoExtraida } from "./extrair-
  * de linha) e a classificação de cada questão. Juntos num pedido só, a IA às vezes pulava os
  * textos. Enunciados e alternativas são copiados do PDF pelo código.
  */
-export const VERSAO_ESTRUTURA = "2026-12-26.3";
+export const VERSAO_ESTRUTURA = "2026-12-26.4";
 const MAX_LINHAS = 4000;
 
 export const SCHEMA_APOIOS = {
@@ -192,10 +192,10 @@ export function montarQuestoes(texto: string, e: Estrutura): { questoes: Questao
   const linhaDe = new Map(bruta.questoes.map((q) => [q.numero, q.linha]));
   const certoErrado = bruta.questoes.filter((q) => q.tipo === "certo_errado").length > bruta.questoes.length / 2;
   const comandos = certoErrado ? acharComandos(linhas, bruta.questoes) : [];
-  // A IA às vezes para uma ou duas linhas antes ou depois do começo da questão: acerta o fim
+  // O trecho vai até o começo da primeira questão dele: a IA às vezes para no título ou passa do ponto
   const ajustar = (a: Estrutura["apoios"][number]) => {
     const inicio = linhaDe.get(a.q1) ?? -1;
-    return inicio > a.de && inicio - a.ate <= 5 ? { ...a, ate: inicio - 1 } : a;
+    return inicio > a.de && !bruta.questoes.some((q) => q.linha > a.ate && q.linha < inicio) ? { ...a, ate: inicio - 1 } : a;
   };
   // Trecho que engole o começo de uma questão está errado: não é usado
   const apoios = e.apoios.map(ajustar).filter((a) => a.ate < linhas.length && !bruta.questoes.some((q) => q.linha >= a.de && q.linha <= a.ate));

@@ -112,6 +112,11 @@ describe("montagem das questões com a organização da IA", () => {
     expect(r.questoes.map((q) => q.numero)).toEqual([3, 6]);
   });
 
+  it("completa o trecho quando a IA para no título do texto", () => {
+    const e = validarEstrutura({ textos_apoio: [{ linha_inicio: de, linha_fim: de, questao_inicio: 1, questao_fim: 2 }], classificacao })!;
+    expect(montarQuestoes(PROVA_NUMERO_SOZINHO, e).questoes[0].enunciado).toBe("A CIDADE\nEra uma vez uma cidade pequena,\ncom uma praça.\n\nO texto fala de:");
+  });
+
   it("corta o trecho que entra na própria questão e ignora o que engoliria outra", () => {
     const montar = (questao_inicio: number) =>
       montarQuestoes(PROVA_NUMERO_SOZINHO, validarEstrutura({ textos_apoio: [{ linha_inicio: de, linha_fim: de + 12, questao_inicio, questao_fim: 2 }], classificacao })!).questoes;
