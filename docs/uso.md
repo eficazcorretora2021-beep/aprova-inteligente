@@ -1,7 +1,7 @@
 # Guia de uso (para o candidato)
 
 1. **Criar conta:** em "Criar conta", com nome, e-mail e senha, e depois confirmar pelo e-mail.
-2. **Cadastrar o concurso:** em "Cadastrar concurso", com nome, cargo, banca, data da prova (se houver), horas por dia, dias da semana e data de início. Você pode ter vários concursos; cada um tem o seu plano.
+2. **Cadastrar o concurso:** em "Cadastrar concurso", com nome, cargo, banca, data da prova (se houver), horas por dia, dias da semana e data de início. Você pode ter vários concursos; cada um tem o seu edital, as suas provas e o seu plano. Em "Meus concursos", o botão "Continuar de onde parei" volta ao ponto em que você estava. Envie o edital de cada concurso no concurso certo.
 3. **Enviar o edital (PDF):** o sistema lê a data da prova e o conteúdo programático. Confira e corrija as disciplinas e os assuntos antes de salvar.
 4. **Provas anteriores:** em "Provas anteriores", escreva só o nome do concurso (ex.: BNB) e clique em "Buscar provas anteriores". O sistema acha as provas de todos os anos nos sites das bancas, baixa cadernos e gabaritos e deixa pronto um simulado só com questões reais. Dá para começar por aí, sem edital, em "Cadastrar concurso". Quando um arquivo não puder ser baixado, o sistema avisa e você pode enviar o PDF. Em "Análise de incidência" você vê o que mais cai. Frequência passada não garante cobrança futura.
 5. **Diagnóstico:** diga como você se avalia em cada disciplina e, se houver questões com gabarito, responda algumas.

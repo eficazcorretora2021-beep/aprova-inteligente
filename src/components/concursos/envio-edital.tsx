@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { criarClienteNavegador } from "@/lib/supabase/cliente";
 import { processarEdital } from "@/lib/concursos/acoes";
@@ -13,10 +14,15 @@ async function sha256(arquivo: File) {
   return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export function EnvioEdital({ concursoId, userId }: { concursoId: string; userId: string }) {
+/**
+ * Quando o concurso já tem edital lido, pergunta antes se o novo arquivo é deste mesmo concurso:
+ * o edital de outro concurso enviado aqui trocaria a data da prova e as disciplinas deste.
+ */
+export function EnvioEdital({ concursoId, userId, nomeConcurso, temEdital }: { concursoId: string; userId: string; nomeConcurso: string; temEdital: boolean }) {
   const router = useRouter();
   const entrada = useRef<HTMLInputElement>(null);
   const [etapa, setEtapa] = useState<"livre" | "enviando" | "lendo">("livre");
+  const [mesmoConcurso, setMesmoConcurso] = useState(false);
   const [aviso, setAviso] = useState<{ tipo: "erro" | "sucesso"; texto: string } | null>(null);
 
   async function enviar() {
@@ -52,6 +58,20 @@ export function EnvioEdital({ concursoId, userId }: { concursoId: string; userId
       setAviso({ tipo: "erro", texto: "A conexão falhou durante o envio. Tente novamente." });
     }
   }
+
+  if (temEdital && !mesmoConcurso)
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="text-sm font-medium text-slate-800">Quer enviar outro edital? De qual concurso ele é?</p>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/concursos/novo" className="rounded-lg bg-indigo-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-800">É de outro concurso</Link>
+          <button type="button" onClick={() => setMesmoConcurso(true)} className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-800 hover:bg-slate-50">
+            É deste mesmo concurso
+          </button>
+        </div>
+        <p className="text-sm text-slate-600">Cada concurso guarda o próprio edital. Ao cadastrar outro, o {nomeConcurso} continua como está.</p>
+      </div>
+    );
 
   return (
     <div className="flex flex-col gap-3">
