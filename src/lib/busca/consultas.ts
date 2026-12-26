@@ -2,16 +2,6 @@ import { chave } from "@/lib/edital/texto";
 import { sugerirBanca, BANCAS } from "@/lib/edital/banca";
 import type { ResultadoBusca } from "./tipos";
 
-/** Busca automática: a partir só do nome do concurso, com ou sem cargo (3 consultas). */
-export function consultasAutomaticas(nome: string, cargo: string | null): { texto: string; bancas: boolean }[] {
-  const alvo = [nome.trim(), cargo?.trim()].filter(Boolean).join(" ");
-  return [
-    { texto: `concurso ${alvo} prova objetiva caderno de questões gabarito definitivo`, bancas: true },
-    { texto: `concurso público ${nome.trim()} página do concurso edital provas gabaritos`, bancas: true },
-    { texto: `último concurso ${nome.trim()} ano banca organizadora provas anteriores gabarito`, bancas: false },
-  ];
-}
-
 export const DOMINIOS_BANCAS = [
   "cebraspe.org.br", "fgv.br", "concursosfcc.com.br", "vunesp.com.br", "cesgranrio.org.br", "ibfc.org.br",
   "idecan.org.br", "institutoaocp.org.br", "quadrix.org.br", "iades.com.br", "fundatec.org.br", "consulplan.net",

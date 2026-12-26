@@ -77,7 +77,7 @@ test.describe("busca automática de provas pelo nome do concurso", () => {
     await page.getByRole("button", { name: "Nível fundamental (1)" }).click();
     await page.getByRole("button", { name: /Motorista/ }).click();
     await expect(page.getByText("O site respondeu com erro 404.")).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByText(/A prova de 2025 não pôde ser baixada/)).toBeVisible();
+    await expect(page.getByText(/Sem prova baixada para este cargo: 2025 \(AOCP\), 2019 \(Banca Exemplo\)/)).toBeVisible();
     await expect(page.getByRole("link", { name: "Abrir no site da banca" })).toBeVisible();
   });
 

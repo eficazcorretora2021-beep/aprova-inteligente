@@ -19,4 +19,4 @@ export function obterProvedorBusca(): ProvedorBusca | null {
   return null;
 }
 
-export const LIMITE_BUSCAS_DIA = Number(process.env.BUSCA_LIMITE_DIA ?? 15);
+export const LIMITE_BUSCAS_DIA = Number(process.env.BUSCA_LIMITE_DIA ?? 20);

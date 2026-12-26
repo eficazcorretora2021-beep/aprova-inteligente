@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { ehPdf, extrairLinks, fonteOficial, paginaDoConcurso } from "@/lib/busca/oficiais";
 import { filtrarArquivos, mencionaOrgao, pedidoDescoberta, validarDescoberta, type ArquivoAchado } from "@/lib/provas/descobrir";
 import { chaveCargo, juntarCargos, validarCargos } from "@/lib/provas/cargos";
+import { consultasDoHistorico, validarHistorico } from "@/lib/provas/historico";
+import { DOMINIOS_BANCAS } from "@/lib/busca/consultas";
 import { montarQuestoes, validarEstrutura } from "@/lib/provas/estrutura-ia";
 import { extrairQuestoes, linhasDaProva } from "@/lib/provas/extrair-questoes";
 import { escolherGabarito, lerGabarito, lerGabaritos } from "@/lib/provas/gabarito";
@@ -231,5 +233,32 @@ describe("cargos do edital", () => {
     expect(g.map((x) => [x.cargo, x.nivel, x.nivelConfirmado, x.provas.length])).toEqual([["Analista Bancário", "medio", true, 1], ["Analista de Sistemas", "superior", true, 0]]);
     expect(g[0].edital).toBe("https://a.gov.br/e.pdf");
     expect(chaveCargo("CARGO 2: ANALISTA BANCÁRIO 1")).toBe("analista bancario");
+  });
+});
+
+describe("concursos passados do órgão", () => {
+  const noticias = [{ titulo: "Concurso ORG: provas de 2024", trecho: "A Cesgranrio aplicou. O anterior, de 2018, foi do Cebraspe." }, { titulo: "Outro órgão 2021", trecho: "Banca FGV" }];
+  const site = (d: string) => DOMINIOS_BANCAS.indexOf(d);
+  const h = validarHistorico({ nome_orgao: "Órgão Exemplo", outros_nomes: ["ORG"], concursos_passados: [
+    { ano: 2014, banca: "FGV", site: site("fgv.br") }, { ano: 2024, banca: "Cesgranrio", site: site("cesgranrio.org.br") },
+    { ano: 2018, banca: "Cebraspe", site: 999 }, { ano: 2021, banca: "FGV", site: -1 }, { ano: 2030, banca: "FGV", site: 1 },
+  ] }, { nome: "ORG", noticias, anoAtual: 2026 })!;
+
+  it("só confirma ano e banca citados numa notícia do próprio órgão", () => {
+    expect(h.concursos.map((c) => [c.ano, c.dominio, c.confirmado])).toEqual([[2024, "cesgranrio.org.br", true], [2021, null, false], [2018, null, true], [2014, "fgv.br", false]]);
+    expect(validarHistorico({}, { nome: "ORG", noticias, anoAtual: 2026 })).toBeNull();
+  });
+
+  it("procura cada concurso no site da banca dele, pelo nome por extenso", () => {
+    const c = consultasDoHistorico(h, null);
+    expect(c.map((x) => x.dominios.length)).toEqual([1, 1, DOMINIOS_BANCAS.length]);
+    expect(c[1]).toEqual({ texto: "Órgão Exemplo concurso público 2014 prova objetiva gabarito definitivo", dominios: ["fgv.br"] });
+    expect(consultasDoHistorico({ ...h, concursos: [] }, "Analista")[0].texto).toContain("Órgão Exemplo Analista");
+  });
+
+  it("o último concurso é o confirmado, mesmo sem arquivo dele", () => {
+    const d = validarDescoberta({ provas: [] }, { nome: "ORG", cargo: null, arquivos: [], noticias: [], anoAtual: 2026, historico: h })!;
+    expect(d.ultimo).toEqual({ ano: 2024, banca: "Cesgranrio", link: null });
+    expect(d.passados.map((x) => x.ano)).toEqual([2024, 2018]);
   });
 });

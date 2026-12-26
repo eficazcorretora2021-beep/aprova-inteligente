@@ -14,7 +14,7 @@ import { montarArvore, paraEditavel, type NoArvore } from "@/lib/concursos/arvor
 import { executarIA } from "@/lib/ia/executar";
 import { obterProvedorIA } from "@/lib/ia/config";
 import { obterProvedorBusca, LIMITE_BUSCAS_DIA } from "@/lib/busca/config";
-import { classificarResultados, consultasAutomaticas, DOMINIOS_BANCAS } from "@/lib/busca/consultas";
+import { classificarResultados } from "@/lib/busca/consultas";
 import { ehPdf, extrairLinks, fonteOficial, paginaDoConcurso } from "@/lib/busca/oficiais";
 import { baixarPaginaPublica, baixarPdfPublico } from "@/lib/busca/baixar-pdf";
 import { BuscaIndisponivel, type ResultadoBusca } from "@/lib/busca/tipos";
@@ -23,12 +23,13 @@ import { combinarGabarito, escolherGabarito, lerGabaritos, type Gabarito } from 
 import {
   SCHEMA_DESCOBERTA, SISTEMA_DESCOBERTA, filtrarArquivos, mencionaOrgao, pedidoDescoberta, validarDescoberta, type ArquivoAchado, type Descoberta,
 } from "./descobrir";
+import { MAX_CONCURSOS, SCHEMA_HISTORICO, SISTEMA_HISTORICO, consultasDoHistorico, pedidoHistorico, validarHistorico, type Historico } from "./historico";
 import { SCHEMA_CARGOS, SISTEMA_CARGOS, VERSAO_CARGOS, pedidoCargos, validarCargos, type CargoDoEdital } from "./cargos";
 import { SCHEMA_ESTRUTURA, SISTEMA_ESTRUTURA, VERSAO_ESTRUTURA, montarQuestoes, pedidoEstrutura, validarEstrutura, type ConteudoConcurso } from "./estrutura-ia";
 
 const uuid = z.uuid();
 const endereco = z.string().max(2000).refine(fonteOficial, "Endereço não permitido.");
-const MAX_PAGINAS = 8;
+const MAX_PAGINAS = 10;
 
 export type LinkManual = { titulo: string; url: string; dominio: string };
 export type ResultadoDescoberta = { ok: boolean; mensagem: string; descoberta?: Descoberta; links?: LinkManual[] };
@@ -39,6 +40,8 @@ export type ResultadoDescoberta = { ok: boolean; mensagem: string; descoberta?: 
 const esquemaProcura = z.object({
   nome: z.string().trim().min(2, "Escreva o nome do concurso.").max(200),
   cargo: z.string().trim().max(200).nullable(),
+  /** Órgão já identificado: faz só uma consulta, dirigida ao cargo. */
+  orgao: z.string().trim().min(2).max(200).nullish(),
 });
 
 /**
@@ -58,26 +61,41 @@ export async function descobrirProvas(dados: z.input<typeof esquemaProcura>): Pr
   const admin = criarClienteAdmin();
   const desde = new Date(Date.now() - 86_400_000).toISOString();
   const { count } = await admin.from("uso_ia").select("id", { count: "exact", head: true }).eq("user_id", usuario.id).eq("operacao", "busca_web").gte("created_at", desde);
-  const consultas = consultasAutomaticas(nome, cargo);
-  if ((count ?? 0) + consultas.length > LIMITE_BUSCAS_DIA)
+  if ((count ?? 0) + (p.data.orgao ? 1 : MAX_CONCURSOS + 2) > LIMITE_BUSCAS_DIA)
     return { ok: false, mensagem: "Você já fez o máximo de buscas de hoje (o serviço é gratuito e tem limite). Tente de novo amanhã." };
 
   let falha: string | null = null;
-  const respostas = await Promise.all(
-    consultas.map(async (c): Promise<ResultadoBusca[]> => {
-      const inicio = Date.now();
-      const uso = { user_id: usuario.id, operacao: "busca_web", provedor: provedor.nome };
-      try {
-        const r = await provedor.buscar(c.texto, c.bancas ? 20 : 10, c.bancas ? DOMINIOS_BANCAS : undefined);
-        await admin.from("uso_ia").insert({ ...uso, custo_estimado_usd: provedor.custoPorConsultaUsd, duracao_ms: Date.now() - inicio });
-        return r;
-      } catch (e) {
-        falha = e instanceof BuscaIndisponivel ? e.message : "Falha inesperada na pesquisa.";
-        await admin.from("uso_ia").insert({ ...uso, erro: falha, duracao_ms: Date.now() - inicio });
-        return [];
-      }
-    }),
-  );
+  const pesquisar = async (texto: string, limite: number, dominios?: string[]): Promise<ResultadoBusca[]> => {
+    const inicio = Date.now();
+    const uso = { user_id: usuario.id, operacao: "busca_web", provedor: provedor.nome };
+    try {
+      const r = await provedor.buscar(texto, limite, dominios);
+      await admin.from("uso_ia").insert({ ...uso, custo_estimado_usd: provedor.custoPorConsultaUsd, duracao_ms: Date.now() - inicio });
+      return r;
+    } catch (e) {
+      falha = e instanceof BuscaIndisponivel ? e.message : "Falha inesperada na pesquisa.";
+      await admin.from("uso_ia").insert({ ...uso, erro: falha, duracao_ms: Date.now() - inicio });
+      return [];
+    }
+  };
+  const anoAtual = Number(hojeBrasil().slice(0, 4));
+
+  // Primeiro as notícias: que órgão é, quais concursos já fez e com qual banca
+  let historico: Historico = { orgao: p.data.orgao ?? nome, nomes: [...new Set([nome, p.data.orgao ?? nome])], concursos: [] };
+  let gerais: ResultadoBusca[] = [];
+  if (!p.data.orgao) {
+    gerais = await pesquisar(`último concurso ${nome} banca organizadora provas aplicadas concursos anteriores`, 15);
+    const h = await executarIA<Historico>({
+      userId: usuario.id,
+      operacao: "historico_concurso",
+      entrada: { nome: chave(nome) },
+      usarCache: false, // os termos da busca não permitem guardar a resposta
+      pedido: { sistema: SISTEMA_HISTORICO, usuario: pedidoHistorico(nome, gerais, anoAtual), schema: SCHEMA_HISTORICO, maxTokens: 4_000 },
+      validar: (d) => validarHistorico(d, { nome, noticias: gerais, anoAtual }),
+    });
+    if (h.ok) historico = h.dados;
+  }
+  const respostas = [...(await Promise.all(consultasDoHistorico(historico, cargo).map((c) => pesquisar(c.texto, c.dominios.length === 1 ? 10 : 20, c.dominios)))), gerais];
   if (respostas.every((r) => !r.length)) return { ok: false, mensagem: falha ?? `Não encontramos provas de "${nome}". Confira o nome ou escreva por extenso.` };
 
   // Intercala as consultas, para as primeiras páginas de cada uma serem abertas
@@ -96,8 +114,8 @@ export async function descobrirProvas(dados: z.input<typeof esquemaProcura>): Pr
   arquivos.push(...todos.filter((r) => ehPdf(r.url) && fonteOficial(r.url)).map((r) => ({ url: r.url, rotulo: r.titulo.slice(0, 200), contexto: r.trecho.slice(0, 200), pagina: new URL(r.url).hostname })));
 
   const lista = filtrarArquivos(arquivos);
-  const noticias = todos.slice(0, 25);
-  const links = classificarResultados(todos, Number(hojeBrasil().slice(0, 4)))
+  const noticias = [...gerais, ...todos.filter((r) => !gerais.includes(r))].slice(0, 25);
+  const links = classificarResultados(todos, anoAtual)
     .filter((f) => f.confiabilidade >= 3)
     .slice(0, 6)
     .map((f) => ({ titulo: f.titulo, url: f.url, dominio: f.dominio }));
@@ -107,8 +125,8 @@ export async function descobrirProvas(dados: z.input<typeof esquemaProcura>): Pr
     operacao: "descobrir_provas",
     entrada: { nome: chave(nome), cargo: chave(cargo ?? "") },
     usarCache: false, // os termos da busca não permitem guardar a resposta
-    pedido: { sistema: SISTEMA_DESCOBERTA, usuario: pedidoDescoberta({ nome, cargo, arquivos: lista, noticias }), schema: SCHEMA_DESCOBERTA, maxTokens: 16_000 },
-    validar: (d) => validarDescoberta(d, { nome, cargo, arquivos: lista, noticias, anoAtual: Number(hojeBrasil().slice(0, 4)) }),
+    pedido: { sistema: SISTEMA_DESCOBERTA, usuario: pedidoDescoberta({ nome, orgao: historico.orgao, cargo, arquivos: lista, noticias }), schema: SCHEMA_DESCOBERTA, maxTokens: 16_000 },
+    validar: (d) => validarDescoberta(d, { nome, cargo, arquivos: lista, noticias, anoAtual, historico }),
   });
   if (!r.ok) return { ok: false, mensagem: r.mensagem, links };
   const total = r.dados.grupos.reduce((t, g) => t + g.provas.length, 0);

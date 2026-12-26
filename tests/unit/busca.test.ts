@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { criarBrave } from "@/lib/busca/brave";
 import { criarTavily } from "@/lib/busca/tavily";
-import { classificarResultados, consultasAutomaticas } from "@/lib/busca/consultas";
+import { classificarResultados } from "@/lib/busca/consultas";
 import { BuscaIndisponivel } from "@/lib/busca/tipos";
 import { ipPrivado } from "@/lib/busca/baixar-pdf";
 
@@ -68,13 +68,6 @@ describe("provedor de busca (Tavily, gratuito) com chamadas simuladas", () => {
 });
 
 describe("consultas e fontes", () => {
-  it("monta no máximo 3 consultas", () => {
-    const c = consultasAutomaticas("BNB", null);
-    expect(c).toHaveLength(3);
-    expect(c[0]).toMatchObject({ bancas: true, texto: expect.stringContaining("concurso BNB prova") });
-    expect(consultasAutomaticas("BNB", "Analista")[0].texto).toContain("BNB Analista");
-  });
-
   it("classifica confiabilidade, descarta sites pagos e links que não são de prova", () => {
     const r = classificarResultados(
       [
