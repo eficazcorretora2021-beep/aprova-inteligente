@@ -4,10 +4,14 @@ import { filtrarArquivos, mencionaOrgao, pedidoDescoberta, validarDescoberta, ty
 import { chaveCargo, juntarCargos, validarCargos } from "@/lib/provas/cargos";
 import { consultasDoHistorico, validarHistorico } from "@/lib/provas/historico";
 import { DOMINIOS_BANCAS } from "@/lib/busca/consultas";
-import { montarQuestoes, validarEstrutura } from "@/lib/provas/estrutura-ia";
+import { montarQuestoes, pedidoApoios, validarApoios, validarClassificacao } from "@/lib/provas/estrutura-ia";
 import { extrairQuestoes, linhasDaProva } from "@/lib/provas/extrair-questoes";
 import { escolherGabarito, lerGabarito, lerGabaritos } from "@/lib/provas/gabarito";
 
+const validarEstrutura = (d: unknown) => {
+  const [a, c] = [validarApoios(d), validarClassificacao(d)];
+  return a && c ? { ...a, ...c } : null;
+};
 const alternativas = (p = "") => ["A", "B", "C", "D", "E"].map((l) => `(${l}) ${p}opção ${l};`).join("\n");
 
 // Mesmos formatos dos PDFs reais das bancas, com texto inventado
@@ -260,5 +264,21 @@ describe("concursos passados do órgão", () => {
     const d = validarDescoberta({ provas: [] }, { nome: "ORG", cargo: null, arquivos: [], noticias: [], anoAtual: 2026, historico: h })!;
     expect(d.ultimo).toEqual({ ano: 2024, banca: "Cesgranrio", link: null });
     expect(d.passados.map((x) => x.ano)).toEqual([2024, 2018]);
+  });
+});
+
+describe("itens de certo ou errado sem o comando", () => {
+  const prova = ["CONHECIMENTOS BÁSICOS", "Texto sobre fraudes em compras na internet.", "Com base no texto, julgue os itens seguintes.", "1 As máquinas recebem dados de compras.", "2 O sistema avalia compras reais.",
+    "Julgue os próximos itens, a respeito de juros.", "3 Juros simples crescem de forma linear.", "4 Juros compostos incidem sobre o montante."].join("\n");
+  const classificacao = [1, 2, 3, 4].map((numero) => ({ numero, disciplina: "D", assunto: "A", completa: true }));
+  const apoio = { linha_inicio: 1, linha_fim: 2, questao_inicio: 1, questao_fim: 2 };
+
+  it("a questão só entra com o comando dela; as outras são apontadas para nova tentativa", () => {
+    expect(montarQuestoes(prova, validarEstrutura({ textos_apoio: [], classificacao })!)).toMatchObject({ questoes: [], semBase: [1, 2, 3, 4] });
+    const r = montarQuestoes(prova, validarEstrutura({ textos_apoio: [apoio], classificacao })!);
+    expect(r.questoes.map((q) => q.numero)).toEqual([1]); // a 2 engoliu o comando solto que vem depois dela
+    expect(r.semBase).toEqual([3, 4]);
+    expect(pedidoApoios(prova, r.semBase)).toContain("nas linhas 2, 5:");
+    expect(pedidoApoios(prova, r.semBase)).toContain("As questões 3, 4 citam");
   });
 });

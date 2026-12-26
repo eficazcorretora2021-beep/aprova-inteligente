@@ -53,9 +53,10 @@ export function criarIaSimulada(): ProvedorIA {
           banca: "",
         };
       } else if ("textos_apoio" in props) {
+        dados = { textos_apoio: [] };
+      } else if ("classificacao" in props) {
         const linhas = (usuario.split("PROVA (linha: texto):\n")[1] ?? "").split("\n").map((l) => l.replace(/^\d+: /, ""));
         dados = {
-          textos_apoio: [],
           classificacao: extrairQuestoes(linhas.join("\n")).questoes.map((q) => ({ numero: q.numero, disciplina: q.secao ?? "Conhecimentos Gerais", assunto: "Assunto de teste", completa: true })),
         };
       } else if ("concursos_passados" in props) {

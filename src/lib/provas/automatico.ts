@@ -25,7 +25,9 @@ import {
 } from "./descobrir";
 import { MAX_CONCURSOS, SCHEMA_HISTORICO, SISTEMA_HISTORICO, consultasDoHistorico, pedidoHistorico, validarHistorico, type Historico } from "./historico";
 import { SCHEMA_CARGOS, SISTEMA_CARGOS, VERSAO_CARGOS, pedidoCargos, validarCargos, type CargoDoEdital } from "./cargos";
-import { SCHEMA_ESTRUTURA, SISTEMA_ESTRUTURA, VERSAO_ESTRUTURA, montarQuestoes, pedidoEstrutura, validarEstrutura, type ConteudoConcurso } from "./estrutura-ia";
+import {
+  SCHEMA_APOIOS, SCHEMA_CLASSIFICACAO, SISTEMA_ESTRUTURA, VERSAO_ESTRUTURA, montarQuestoes, pedidoApoios, pedidoEstrutura, validarApoios, validarClassificacao, type ConteudoConcurso,
+} from "./estrutura-ia";
 
 const uuid = z.uuid();
 const endereco = z.string().max(2000).refine(fonteOficial, "Endereço não permitido.");
@@ -111,7 +113,7 @@ export async function descobrirProvas(dados: z.input<typeof esquemaProcura>): Pr
     const slug = new URL(a.value.url).pathname.split("/").filter(Boolean).pop() ?? "";
     arquivos.push(...links.filter((l) => fonteOficial(l.url)).map((l) => ({ ...l, pagina: `${titulo} (${slug})` })));
   }
-  arquivos.push(...todos.filter((r) => ehPdf(r.url) && fonteOficial(r.url)).map((r) => ({ url: r.url, rotulo: r.titulo.slice(0, 200), contexto: r.trecho.slice(0, 200), pagina: new URL(r.url).hostname })));
+  arquivos.push(...todos.filter((r) => ehPdf(r.url) && fonteOficial(r.url)).map((r) => ({ url: r.url, rotulo: r.titulo.slice(0, 200), contexto: r.trecho.slice(0, 400), pagina: new URL(r.url).hostname })));
 
   const lista = filtrarArquivos(arquivos);
   const noticias = [...gerais, ...todos.filter((r) => !gerais.includes(r))].slice(0, 25);
@@ -336,16 +338,35 @@ export async function importarProvaAutomatica(dados: z.input<typeof esquemaProva
   const aberto = !conteudo.length || (p.data.conteudoDasProvas && !temSub);
   const base: ConteudoConcurso = conteudo.map((d) => ({ disciplina: d.nome, assuntos: d.assuntos.filter((a) => !a.parent_id).map((a) => a.nome) }));
   const sha = await sha256Hex(bytes);
-  const r = await executarIA({
-    userId: usuario.id,
-    operacao: "organizar_prova",
-    entrada: { sha, versao: VERSAO_ESTRUTURA, conteudo: base, aberto },
-    pedido: { sistema: SISTEMA_ESTRUTURA, usuario: pedidoEstrutura(leitura.texto, base, aberto), schema: SCHEMA_ESTRUTURA, maxTokens: 24_000 },
-    validar: validarEstrutura,
-    validadeDias: 180,
-  });
+  const acharApoios = (semBase: number[] = []) =>
+    executarIA({
+      userId: usuario.id,
+      operacao: "textos_da_prova",
+      entrada: { sha, versao: VERSAO_ESTRUTURA, semBase },
+      pedido: { sistema: SISTEMA_ESTRUTURA, usuario: pedidoApoios(leitura.texto, semBase), schema: SCHEMA_APOIOS, maxTokens: 12_000 },
+      validar: validarApoios,
+      validadeDias: 180,
+    });
+  const [r, a] = await Promise.all([
+    executarIA({
+      userId: usuario.id,
+      operacao: "organizar_prova",
+      entrada: { sha, versao: VERSAO_ESTRUTURA, conteudo: base, aberto },
+      pedido: { sistema: SISTEMA_ESTRUTURA, usuario: pedidoEstrutura(leitura.texto, base, aberto), schema: SCHEMA_CLASSIFICACAO, maxTokens: 24_000 },
+      validar: validarClassificacao,
+      validadeDias: 180,
+    }),
+    acharApoios(),
+  ]);
   if (!r.ok) return { ok: false, mensagem: r.mensagem, ...nada };
-  const { questoes, incompletas } = montarQuestoes(leitura.texto, r.dados);
+  let montada = montarQuestoes(leitura.texto, { ...r.dados, apoios: a.ok ? a.dados.apoios : [] });
+  // Muitas questões sem o texto delas: a IA pulou trechos. Uma única nova tentativa.
+  if (montada.semBase.length > 5) {
+    const outra = await acharApoios(montada.semBase);
+    const nova = outra.ok ? montarQuestoes(leitura.texto, { ...r.dados, apoios: outra.dados.apoios }) : null;
+    if (nova && nova.questoes.length > montada.questoes.length) montada = nova;
+  }
+  const { questoes, incompletas } = montada;
   if (!questoes.length) return { ok: false, mensagem: "Não conseguimos separar as questões deste caderno.", ...nada };
 
   const identidade = { numeros: questoes.map((q) => q.numero), capa: leitura.texto.slice(0, 6000), cargo: prova.cargo };
