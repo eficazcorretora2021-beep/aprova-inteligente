@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { exigirUsuario } from "@/lib/auth/sessao";
 import { criarClienteServidor } from "@/lib/supabase/server";
-import { diasEntre, formatarData, hojeBrasil } from "@/lib/datas";
+import { formatarData, hojeBrasil } from "@/lib/datas";
 import { calcularPainel, concursoPadrao, formatarHoras } from "@/lib/painel/indicadores";
 import { carregarRelatorios } from "@/lib/relatorios/gerar";
+import { carregarResumos, ultimoConcursoAberto } from "@/lib/concursos/resumo";
 import { ROTULO_STATUS } from "@/lib/desempenho/rotulos";
 import type { StatusDominio } from "@/lib/desempenho/dominio";
 import { ItemAtividade, type Atividade } from "@/components/plano/item-atividade";
+import { ListaConcursos } from "@/components/concursos/lista-concursos";
 import { BarrasHorizontais } from "@/components/graficos";
 
 export const metadata: Metadata = { title: "Painel | Aprova Inteligente" };
@@ -47,7 +49,9 @@ export default async function PaginaPainel({ searchParams }: PageProps<"/painel"
   const hoje = hojeBrasil();
   const { data: concursos } = await supabase.from("concursos").select("id, nome, cargo, banca_nome, data_prova, created_at").order("created_at", { ascending: false });
   const pedido = Array.isArray(sp.concurso) ? sp.concurso[0] : sp.concurso;
-  const ativoId = concursos?.some((c) => c.id === pedido) ? pedido! : concursoPadrao(concursos ?? [], hoje);
+  const ultimoId = await ultimoConcursoAberto();
+  // Ordem de escolha: o concurso pedido no endereço, o último aberto neste aparelho, o padrão
+  const ativoId = [pedido, ultimoId].find((x) => concursos?.some((c) => c.id === x)) ?? concursoPadrao(concursos ?? [], hoje);
   const c = concursos?.find((x) => x.id === ativoId) ?? null;
 
   const cabecalho = (
@@ -72,6 +76,8 @@ export default async function PaginaPainel({ searchParams }: PageProps<"/painel"
         </div>
       </section>
     );
+
+  const resumos = await carregarResumos(supabase, concursos ?? [], hoje);
 
   const DO_CONCURSO = "assuntos!inner(disciplinas!inner(concurso_id))";
   const FILTRO = "assuntos.disciplinas.concurso_id";
@@ -117,22 +123,17 @@ export default async function PaginaPainel({ searchParams }: PageProps<"/painel"
     <section className="flex flex-col gap-5">
       {cabecalho}
 
-      {(concursos?.length ?? 0) > 1 && (
-        <form method="get" action="/painel" className="flex flex-wrap items-end gap-2">
-          <div className="flex flex-col gap-1 text-sm font-medium text-slate-800">
-            <label htmlFor="painel-concurso">Concurso mostrado no painel</label>
-            <select id="painel-concurso" name="concurso" defaultValue={c.id} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900">
-              {concursos!.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
-            </select>
-          </div>
-          <button type="submit" className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50">Mostrar</button>
-        </form>
+      {resumos.length > 1 && (
+        <section aria-labelledby="titulo-concursos" className="flex flex-col gap-3">
+          <h2 id="titulo-concursos" className="text-lg font-semibold text-slate-900">Meus concursos</h2>
+          <ListaConcursos concursos={resumos} hoje={hoje} ultimoId={ultimoId} noPainelId={c.id} />
+        </section>
       )}
 
       <div className="rounded-2xl border border-slate-200 bg-white p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Concurso ativo</p>
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{resumos.length > 1 ? "Números deste concurso" : "Concurso ativo"}</p>
             <h2 className="text-xl font-semibold text-slate-900">{c.nome}</h2>
             <p className="text-sm text-slate-600">{[c.cargo, c.banca_nome && `Banca: ${c.banca_nome}`].filter(Boolean).join(" · ")}</p>
           </div>
@@ -143,7 +144,17 @@ export default async function PaginaPainel({ searchParams }: PageProps<"/painel"
             </p>
           </div>
         </div>
-        <Link href={`/concursos/${c.id}`} className="mt-2 inline-block text-sm font-medium text-indigo-700 underline">Abrir o concurso</Link>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          {resumos.length === 1 && (
+            <Link href={resumos[0].passo.href} className="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-800">{resumos[0].passo.rotulo}</Link>
+          )}
+          <Link href={`/concursos/${c.id}`} className="text-sm font-medium text-indigo-700 underline">Abrir o concurso</Link>
+        </div>
+        {resumos.length === 1 && (
+          <p className="mt-3 text-sm text-slate-600">
+            Vai fazer outra prova também? <Link href="/concursos/novo" className="font-medium text-indigo-700 underline">Cadastre outro concurso</Link>. Este aqui continua guardado do jeito que está.
+          </p>
+        )}
       </div>
 
       <section aria-labelledby="titulo-hoje" className="rounded-2xl border-2 border-indigo-200 bg-white p-5">
@@ -263,32 +274,6 @@ export default async function PaginaPainel({ searchParams }: PageProps<"/painel"
           </ul>
         </div>
       )}
-
-      <MeusConcursos concursos={concursos ?? []} hoje={hoje} />
     </section>
-  );
-}
-
-function MeusConcursos({ concursos, hoje }: { concursos: { id: string; nome: string; cargo: string | null; banca_nome: string | null; data_prova: string | null }[]; hoje: string }) {
-  return (
-    <div>
-      <h2 className="mb-2 text-lg font-semibold text-slate-900">Meus concursos</h2>
-      <ul className="grid gap-3 sm:grid-cols-2">
-        {concursos.map((c) => {
-          const faltam = c.data_prova ? diasEntre(hoje, c.data_prova) : null;
-          return (
-            <li key={c.id}>
-              <Link href={`/concursos/${c.id}`} className="block rounded-2xl border border-slate-200 bg-white p-4 hover:border-indigo-300">
-                <p className="font-semibold text-slate-900">{c.nome}</p>
-                <p className="text-sm text-slate-600">{[c.cargo, c.banca_nome].filter(Boolean).join(" · ")}</p>
-                <p className="mt-2 text-sm text-slate-700">
-                  {c.data_prova ? `Prova em ${formatarData(c.data_prova)}${faltam !== null && faltam >= 0 ? ` · faltam ${faltam} dia(s)` : ""}` : "Data da prova não definida"}
-                </p>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
   );
 }

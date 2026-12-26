@@ -65,7 +65,7 @@ test.describe("painel principal e navegação", () => {
 
     await page.getByRole("link", { name: "Aprova Inteligente" }).click();
     await expect(page).toHaveURL(/\/painel$/);
-    await expect(page.getByText("Concurso ativo")).toBeVisible();
+    await expect(page.getByText("Números deste concurso")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Prefeitura de Cidade Exemplo", level: 2 })).toBeVisible();
     await expect(page.getByText("Faltam 40 dia(s)", { exact: true })).toBeVisible();
 
@@ -93,8 +93,7 @@ test.describe("painel principal e navegação", () => {
 
     // Troca de concurso no painel
     await page.goto("/painel");
-    await page.getByLabel("Concurso mostrado no painel").selectOption({ label: "Concurso Secundário" });
-    await page.getByRole("button", { name: "Mostrar" }).click();
+    await page.getByRole("link", { name: "Ver números de Concurso Secundário" }).click();
     await expect(page.getByRole("heading", { name: "Concurso Secundário", level: 2 })).toBeVisible();
     await expect(page.getByText("Você ainda não tem plano de estudos.")).toBeVisible();
   });
